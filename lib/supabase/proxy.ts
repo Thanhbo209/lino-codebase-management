@@ -2,10 +2,15 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Define routes that require an authenticated user
-const PROTECTED_PREFIXES = ["/dashboard", "/workspace", "/settings"];
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/workspace",
+  "/settings",
+  "/reset-password",
+];
 
 // Define auth routes that authenticated users should bounce away from
-const AUTH_ROUTES = ["/sign-in", "/sign-up"];
+const AUTH_ROUTES = ["/sign-in", "/sign-up", "/forgot-password"];
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
