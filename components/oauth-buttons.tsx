@@ -15,18 +15,41 @@ export function OAuthButtons({ nextPath, onError }: OAuthButtonsProps) {
   const [loadingProvider, setLoadingProvider] = useState<OAuthProvider | null>(
     null,
   );
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   async function handleOAuth(provider: OAuthProvider) {
+    setErrorMessage(null);
     setLoadingProvider(provider);
-    const { error } = await signInWithOAuth(provider, nextPath);
-    if (error) {
+
+    try {
+      const { error } = await signInWithOAuth(provider, nextPath);
+
+      if (error) {
+        setErrorMessage(error);
+        onError?.(error);
+        setLoadingProvider(null);
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to start sign-in. Please try again.";
+      setErrorMessage(message);
+      onError?.(message);
       setLoadingProvider(null);
-      onError?.(error);
     }
   }
 
   return (
     <div className="mt-6 space-y-2.5">
+      {errorMessage && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          {errorMessage}
+        </p>
+      )}
       <Button
         type="button"
         variant="outline"
