@@ -137,9 +137,20 @@ export async function resetPassword(
   redirect("/dashboard");
 }
 
-export async function logOut(): Promise<void> {
+export async function logOut(
+  _prevState: AuthActionState,
+  _formData: FormData,
+): Promise<AuthActionState> {
+  void _prevState;
+  void _formData;
+
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut();
+
+  if (error) {
+    return { error: "Sign out failed. Please try again." };
+  }
+
   revalidatePath("/", "layout");
   redirect("/sign-in");
 }

@@ -1,6 +1,7 @@
 // components/dashboard/app-sidebar.tsx
 "use client";
 
+import { useActionState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -60,6 +61,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
   const pathname = usePathname();
   const initials = user.name.slice(0, 2).toUpperCase();
   const { selectedWorkspace, selectWorkspace } = useWorkspace();
+  const [logoutState, logoutAction, isLoggingOut] = useActionState(logOut, {});
 
   return (
     <Sidebar collapsible="icon">
@@ -201,13 +203,14 @@ export function AppSidebar({ user }: AppSidebarProps) {
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive">
-                  <form action={logOut} className="w-full">
+                  <form action={logoutAction} className="w-full">
                     <button
                       type="submit"
-                      className="flex w-full items-center text-left"
+                      disabled={isLoggingOut}
+                      className="flex w-full items-center text-left disabled:opacity-50"
                     >
                       <LogOut aria-hidden="true" />
-                      <span>Sign out</span>
+                      <span>{isLoggingOut ? "Signing out..." : "Sign out"}</span>
                     </button>
                   </form>
                 </DropdownMenuItem>
@@ -215,6 +218,11 @@ export function AppSidebar({ user }: AppSidebarProps) {
             </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
+        {logoutState.error && (
+          <p className="px-2 pt-2 text-xs text-destructive" role="alert">
+            {logoutState.error}
+          </p>
+        )}
       </SidebarFooter>
     </Sidebar>
   );
