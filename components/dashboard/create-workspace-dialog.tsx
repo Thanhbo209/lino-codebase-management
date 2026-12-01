@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { createWorkspace } from "@/lib/dashboard/actions";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ export function CreateWorkspaceDialog({
   onOpenChange,
 }: CreateWorkspaceDialogProps) {
   const [state, formAction, isPending] = useActionState(createWorkspace, {});
+  const [workspaceName, setWorkspaceName] = useState("");
 
   return (
     <Dialog.Root
@@ -45,8 +46,10 @@ export function CreateWorkspaceDialog({
                 id="workspace-name"
                 maxLength={80}
                 name="name"
+                onChange={(event) => setWorkspaceName(event.currentTarget.value)}
                 placeholder="My workspace"
                 required
+                value={workspaceName}
               />
             </div>
 
