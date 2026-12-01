@@ -22,6 +22,7 @@ interface WorkspaceContextValue {
 const storageKey = "lino-selected-workspace";
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 let currentWorkspaceId: WorkspaceId = "personal";
+let workspaceInitialized = false;
 const workspaceListeners = new Set<() => void>();
 
 function isWorkspaceId(value: string): value is WorkspaceId {
@@ -29,6 +30,11 @@ function isWorkspaceId(value: string): value is WorkspaceId {
 }
 
 function getWorkspaceSnapshot(): WorkspaceId {
+  if (workspaceInitialized) {
+    return currentWorkspaceId;
+  }
+
+  workspaceInitialized = true;
   try {
     const savedWorkspaceId = window.localStorage.getItem(storageKey);
 
@@ -42,18 +48,35 @@ function getWorkspaceSnapshot(): WorkspaceId {
   return currentWorkspaceId;
 }
 
+function notifyWorkspaceListeners() {
+  workspaceListeners.forEach((listener) => listener());
+}
+
+function handleWorkspaceStorage(event: StorageEvent) {
+  if (event.key !== storageKey && event.key !== null) {
+    return;
+  }
+
+  const savedWorkspaceId = event.key === null ? null : event.newValue;
+  currentWorkspaceId =
+    savedWorkspaceId && isWorkspaceId(savedWorkspaceId)
+      ? savedWorkspaceId
+      : "personal";
+  workspaceInitialized = true;
+  notifyWorkspaceListeners();
+}
+
 function subscribeToWorkspace(listener: () => void) {
   workspaceListeners.add(listener);
-  const handleStorage = (event: StorageEvent) => {
-    if (event.key === storageKey || event.key === null) {
-      listener();
-    }
-  };
-  window.addEventListener("storage", handleStorage);
+  if (workspaceListeners.size === 1) {
+    window.addEventListener("storage", handleWorkspaceStorage);
+  }
 
   return () => {
     workspaceListeners.delete(listener);
-    window.removeEventListener("storage", handleStorage);
+    if (workspaceListeners.size === 0) {
+      window.removeEventListener("storage", handleWorkspaceStorage);
+    }
   };
 }
 
@@ -66,12 +89,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   function selectWorkspace(workspaceId: WorkspaceId) {
     currentWorkspaceId = workspaceId;
+    workspaceInitialized = true;
     try {
       window.localStorage.setItem(storageKey, workspaceId);
     } catch (error) {
       console.error("Unable to save the selected workspace to local storage.", error);
     }
-    workspaceListeners.forEach((listener) => listener());
+    notifyWorkspaceListeners();
   }
 
   const selectedWorkspace =
