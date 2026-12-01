@@ -52,7 +52,7 @@ export function LinoLogo({ size = 28, showWordmark = true }: LinoLogoProps) {
         <circle cx="259" cy="568" r="28" fill={`url(#${gradientId})`} />
       </svg>
       {showWordmark && (
-        <span className="group-data-[collapsible=icon]:hidden font-brand text-xl font-semibold tracking-tight text-white">
+        <span className="group-data-[collapsible=icon]:hidden font-brand text-xl font-semibold tracking-tight text-sidebar-foreground">
           lino
         </span>
       )}
