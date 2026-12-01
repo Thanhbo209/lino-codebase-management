@@ -3,107 +3,83 @@
 import {
   createContext,
   useContext,
-  useSyncExternalStore,
+  useState,
   type ReactNode,
 } from "react";
-
-const workspaceOptions = [
-  { id: "personal", name: "Personal Workspace" },
-  { id: "codebase", name: "Codebase Workspace" },
-] as const;
-
-type WorkspaceId = (typeof workspaceOptions)[number]["id"];
+import { useRouter } from "next/navigation";
+import { activateWorkspace } from "@/lib/dashboard/actions";
+import type { Workspace } from "@/lib/dashboard/workspaces";
 
 interface WorkspaceContextValue {
-  selectedWorkspace: (typeof workspaceOptions)[number];
-  selectWorkspace: (workspaceId: WorkspaceId) => void;
+  workspaces: Workspace[];
+  selectedWorkspace: Workspace | null;
+  selectWorkspace: (workspaceId: string) => Promise<void>;
+  isSwitching: boolean;
+  error: string | null;
 }
 
-const storageKey = "lino-selected-workspace";
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
-let currentWorkspaceId: WorkspaceId = "personal";
-let workspaceInitialized = false;
-const workspaceListeners = new Set<() => void>();
 
-function isWorkspaceId(value: string): value is WorkspaceId {
-  return workspaceOptions.some((workspace) => workspace.id === value);
-}
+export function WorkspaceProvider({
+  children,
+  workspaces,
+  initialWorkspaceId,
+  initialError = null,
+}: {
+  children: ReactNode;
+  workspaces: Workspace[];
+  initialWorkspaceId: string | null;
+  initialError?: string | null;
+}) {
+  const router = useRouter();
+  const [selectedWorkspaceId, setSelectedWorkspaceId] =
+    useState(initialWorkspaceId);
+  const [isSwitching, setIsSwitching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-function getWorkspaceSnapshot(): WorkspaceId {
-  if (workspaceInitialized) {
-    return currentWorkspaceId;
-  }
-
-  workspaceInitialized = true;
-  try {
-    const savedWorkspaceId = window.localStorage.getItem(storageKey);
-
-    if (savedWorkspaceId && isWorkspaceId(savedWorkspaceId)) {
-      currentWorkspaceId = savedWorkspaceId;
+  async function selectWorkspace(workspaceId: string) {
+    if (
+      isSwitching ||
+      !workspaces.some((workspace) => workspace.id === workspaceId)
+    ) {
+      return;
     }
-  } catch (error) {
-    console.error("Unable to read the selected workspace from local storage.", error);
-  }
 
-  return currentWorkspaceId;
-}
+    setError(null);
+    setIsSwitching(true);
 
-function notifyWorkspaceListeners() {
-  workspaceListeners.forEach((listener) => listener());
-}
-
-function handleWorkspaceStorage(event: StorageEvent) {
-  if (event.key !== storageKey && event.key !== null) {
-    return;
-  }
-
-  const savedWorkspaceId = event.key === null ? null : event.newValue;
-  currentWorkspaceId =
-    savedWorkspaceId && isWorkspaceId(savedWorkspaceId)
-      ? savedWorkspaceId
-      : "personal";
-  workspaceInitialized = true;
-  notifyWorkspaceListeners();
-}
-
-function subscribeToWorkspace(listener: () => void) {
-  workspaceListeners.add(listener);
-  if (workspaceListeners.size === 1) {
-    window.addEventListener("storage", handleWorkspaceStorage);
-  }
-
-  return () => {
-    workspaceListeners.delete(listener);
-    if (workspaceListeners.size === 0) {
-      window.removeEventListener("storage", handleWorkspaceStorage);
-    }
-  };
-}
-
-export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const selectedWorkspaceId = useSyncExternalStore(
-    subscribeToWorkspace,
-    getWorkspaceSnapshot,
-    () => "personal"
-  );
-
-  function selectWorkspace(workspaceId: WorkspaceId) {
-    currentWorkspaceId = workspaceId;
-    workspaceInitialized = true;
     try {
-      window.localStorage.setItem(storageKey, workspaceId);
+      const result = await activateWorkspace(workspaceId);
+
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+
+      setError(null);
+      setSelectedWorkspaceId(workspaceId);
+      router.refresh();
     } catch (error) {
-      console.error("Unable to save the selected workspace to local storage.", error);
+      console.error("Unable to switch workspaces.", error);
+      setError("Workspace could not be switched. Please try again.");
+    } finally {
+      setIsSwitching(false);
     }
-    notifyWorkspaceListeners();
   }
 
   const selectedWorkspace =
-    workspaceOptions.find((workspace) => workspace.id === selectedWorkspaceId) ??
-    workspaceOptions[0];
+    workspaces.find((workspace) => workspace.id === selectedWorkspaceId) ?? null;
 
   return (
-    <WorkspaceContext.Provider value={{ selectedWorkspace, selectWorkspace }}>
+    <WorkspaceContext.Provider
+      value={{
+        workspaces,
+        selectedWorkspace,
+        selectWorkspace,
+        isSwitching,
+        error: error ?? initialError,
+      }}
+    >
       {children}
     </WorkspaceContext.Provider>
   );
@@ -121,6 +97,5 @@ export function useWorkspace() {
 
 export function WorkspaceName() {
   const { selectedWorkspace } = useWorkspace();
-
-  return <>{selectedWorkspace.name}</>;
+  return selectedWorkspace?.name ?? "No workspace";
 }

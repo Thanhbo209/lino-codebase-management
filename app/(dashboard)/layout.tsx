@@ -16,6 +16,10 @@ import {
   WorkspaceName,
   WorkspaceProvider,
 } from "@/components/dashboard/workspace-context";
+import {
+  ACTIVE_WORKSPACE_COOKIE,
+  type Workspace,
+} from "@/lib/dashboard/workspaces";
 
 export default async function DashboardLayout({
   children,
@@ -52,10 +56,36 @@ async function AuthenticatedDashboard({
     redirect("/sign-in");
   }
 
-  const sidebarState = (await cookies()).get("sidebar_state")?.value;
+  const cookieStore = await cookies();
+  const sidebarState = cookieStore.get("sidebar_state")?.value;
+  const { data: workspaceData, error: workspaceError } = await supabase
+    .from("workspaces")
+    .select("id, name, slug, is_personal, created_at")
+    .order("is_personal", { ascending: false })
+    .order("created_at", { ascending: true });
+  const workspaces = (workspaceData ?? []) as Workspace[];
+  const requestedWorkspaceId = cookieStore.get(
+    ACTIVE_WORKSPACE_COOKIE,
+  )?.value;
+  const activeWorkspace =
+    workspaces.find((workspace) => workspace.id === requestedWorkspaceId) ??
+    workspaces.find((workspace) => workspace.is_personal) ??
+    workspaces[0] ??
+    null;
+
+  if (workspaceError) {
+    console.error("Unable to load the user's workspaces.", workspaceError);
+  }
 
   return (
-    <WorkspaceProvider>
+    <WorkspaceProvider
+      key={activeWorkspace?.id ?? "no-workspace"}
+      workspaces={workspaces}
+      initialWorkspaceId={activeWorkspace?.id ?? null}
+      initialError={
+        workspaceError ? "Unable to load workspaces. Please refresh the page." : null
+      }
+    >
       <SidebarProvider defaultOpen={sidebarState !== "false"}>
         <AppSidebar
           user={{
@@ -68,7 +98,7 @@ async function AuthenticatedDashboard({
           }}
         />
         <SidebarInset className="min-h-svh bg-muted/30">
-          <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/75 sm:px-6">
+          <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/90 px-4 backdrop-blur supports-backdrop-filter:bg-background/75 sm:px-6">
             <SidebarTrigger className="-ml-1 rounded-lg" />
             <Separator orientation="vertical" className="h-5" />
             <div className="flex min-w-0 items-center gap-2">
