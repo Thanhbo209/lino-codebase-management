@@ -58,6 +58,7 @@ function CreateWorkspaceForm() {
         </label>
         <Input
           autoFocus
+          disabled={isPending}
           id="workspace-name"
           maxLength={80}
           name="name"
