@@ -202,18 +202,18 @@ export function AppSidebar({ user }: AppSidebarProps) {
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive">
-                  <form action={logoutAction} className="w-full">
-                    <button
-                      type="submit"
-                      disabled={isLoggingOut}
-                      className="flex w-full items-center text-left disabled:opacity-50"
-                    >
-                      <LogOut aria-hidden="true" />
-                      <span>{isLoggingOut ? "Signing out..." : "Sign out"}</span>
-                    </button>
-                  </form>
-                </DropdownMenuItem>
+                <form action={logoutAction} className="w-full">
+                  <DropdownMenuItem
+                    variant="destructive"
+                    nativeButton
+                    render={<button type="submit" />}
+                    disabled={isLoggingOut}
+                    className="w-full text-left"
+                  >
+                    <LogOut aria-hidden="true" />
+                    <span>Sign out</span>
+                  </DropdownMenuItem>
+                </form>
               </DropdownMenuContent>
             </DropdownMenu>
           </SidebarMenuItem>
