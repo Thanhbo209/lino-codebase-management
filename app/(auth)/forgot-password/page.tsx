@@ -55,7 +55,7 @@ export default function ForgotPasswordPage() {
       </form>
 
       <p className="mt-4 text-center text-sm">
-        <Link href="/login" className="underline">
+        <Link href="/sign-in" className="underline">
           Back to sign in
         </Link>
       </p>

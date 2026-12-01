@@ -4,6 +4,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState, Suspense } from "react";
 import { signIn, type AuthActionState } from "@/lib/auth/actions";
+import { OAuthButtons } from "@/components/oauth-buttons";
+import { AuthCard } from "@/components/auth/auth-card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 const initialState: AuthActionState = {};
 
@@ -14,73 +18,93 @@ function SignInForm() {
   const [state, formAction, isPending] = useActionState(signIn, initialState);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
-      <h1 className="mb-6 text-2xl font-semibold">Sign in</h1>
-
+    <AuthCard
+      title="Welcome back"
+      description="Sign in to continue to your workspace."
+    >
       {(state.error || urlError) && (
-        <p className="mb-4 rounded border border-red-300 bg-red-50 p-3 text-sm text-red-700">
+        <p
+          role="alert"
+          className="mb-5 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+        >
           {state.error ?? "Authentication failed. Please try again."}
         </p>
       )}
 
-      <form action={formAction} className="space-y-4">
+      <OAuthButtons nextPath={next} />
+
+      <form action={formAction} className="mt-6 space-y-4">
         <input type="hidden" name="next" value={next} />
 
-        <div>
-          <label htmlFor="email" className="mb-1 block text-sm font-medium">
+        <div className="space-y-2">
+          <label htmlFor="email" className="text-sm font-medium">
             Email
           </label>
-          <input
+          <Input
             id="email"
             name="email"
             type="email"
+            placeholder="you@example.com"
             required
             autoComplete="email"
-            className="w-full rounded border px-3 py-2 text-sm"
           />
         </div>
 
-        <div>
-          <div className="mb-1 flex items-center justify-between">
-            <label htmlFor="password" className="block text-sm font-medium">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label htmlFor="password" className="text-sm font-medium">
               Password
             </label>
-            <Link href="/forgot-password" className="text-xs underline">
+            <Link
+              href="/forgot-password"
+              className="text-sm text-primary underline-offset-4 hover:underline"
+            >
               Forgot password?
             </Link>
           </div>
-          <input
+          <Input
             id="password"
             name="password"
             type="password"
             required
             autoComplete="current-password"
-            className="w-full rounded border px-3 py-2 text-sm"
           />
         </div>
 
-        <button
+        <Button
           type="submit"
           disabled={isPending}
-          className="w-full rounded bg-black py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="w-full"
         >
           {isPending ? "Signing in..." : "Sign in"}
-        </button>
+        </Button>
       </form>
 
-      <p className="mt-4 text-center text-sm text-neutral-600">
+      <p className="mt-6 text-center text-sm text-muted-foreground">
         No account?{" "}
-        <Link href="/sign-up" className="font-medium text-black underline">
+        <Link
+          href="/sign-up"
+          className="font-medium text-primary underline-offset-4 hover:underline"
+        >
           Create one
         </Link>
       </p>
-    </div>
+    </AuthCard>
   );
 }
 
 export default function SignInPage() {
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <AuthCard
+          title="Welcome back"
+          description="Sign in to continue to your workspace."
+        >
+          <p className="text-sm text-muted-foreground">Loading sign-in...</p>
+        </AuthCard>
+      }
+    >
       <SignInForm />
     </Suspense>
   );
