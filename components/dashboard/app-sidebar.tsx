@@ -132,6 +132,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
                       render={
                         <Link
                           href={item.href}
+                          aria-label={item.title}
                           aria-current={isActive ? "page" : undefined}
                         />
                       }
