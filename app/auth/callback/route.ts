@@ -2,6 +2,17 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getSafeRedirectPath } from "@/lib/auth/validation";
 
+function redirectToSignInWithError(
+  origin: string,
+  next: string,
+  error: string,
+) {
+  const signInUrl = new URL("/sign-in", origin);
+  signInUrl.searchParams.set("next", next);
+  signInUrl.searchParams.set("error", error);
+  return NextResponse.redirect(signInUrl);
+}
+
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
@@ -10,9 +21,7 @@ export async function GET(request: Request) {
   const next = getSafeRedirectPath(searchParams.get("next"), "/dashboard");
 
   if (providerError) {
-    const signInUrl = new URL(`${origin}/sign-in`);
-    signInUrl.searchParams.set("error", providerError);
-    return NextResponse.redirect(signInUrl.toString());
+    return redirectToSignInWithError(origin, next, providerError);
   }
 
   if (code) {
@@ -23,10 +32,16 @@ export async function GET(request: Request) {
       return NextResponse.redirect(`${origin}${next}`);
     }
 
-    const signInUrl = new URL(`${origin}/sign-in`);
-    signInUrl.searchParams.set("error", error.code ?? "auth_callback_failed");
-    return NextResponse.redirect(signInUrl.toString());
+    return redirectToSignInWithError(
+      origin,
+      next,
+      error.code ?? "auth_callback_failed",
+    );
   }
 
-  return NextResponse.redirect(`${origin}/sign-in?error=auth_callback_failed`);
+  return redirectToSignInWithError(
+    origin,
+    next,
+    "auth_callback_failed",
+  );
 }
