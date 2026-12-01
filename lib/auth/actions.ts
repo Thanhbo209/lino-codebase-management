@@ -59,14 +59,20 @@ export async function signUp(
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
+  const nextPath = getSafeRedirectPath(
+    formData.get("next")?.toString(),
+    "/dashboard",
+  );
   const supabase = await createClient();
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const callbackUrl = new URL("/auth/callback", siteUrl);
+  callbackUrl.searchParams.set("next", nextPath);
 
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
-      emailRedirectTo: `${siteUrl}/auth/callback`,
+      emailRedirectTo: callbackUrl.toString(),
     },
   });
 
@@ -77,7 +83,7 @@ export async function signUp(
   // If email confirmation is disabled in Supabase, session is created immediately
   if (data.session) {
     revalidatePath("/", "layout");
-    redirect("/dashboard");
+    redirect(nextPath);
   }
 
   return {

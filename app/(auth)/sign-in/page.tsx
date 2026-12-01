@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActionState, Suspense } from "react";
 import { signIn, type AuthActionState } from "@/lib/auth/actions";
+import { getSafeRedirectPath } from "@/lib/auth/validation";
 import { OAuthButtons } from "@/components/oauth-buttons";
 import { AuthCard } from "@/components/auth/auth-card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +14,7 @@ const initialState: AuthActionState = {};
 
 function SignInForm() {
   const searchParams = useSearchParams();
-  const next = searchParams.get("next") ?? "/dashboard";
+  const next = getSafeRedirectPath(searchParams.get("next"), "/dashboard");
   const urlError = searchParams.get("error");
   const [state, formAction, isPending] = useActionState(signIn, initialState);
 
@@ -83,7 +84,7 @@ function SignInForm() {
       <p className="mt-6 text-center text-sm text-muted-foreground">
         No account?{" "}
         <Link
-          href="/sign-up"
+          href={`/sign-up?next=${encodeURIComponent(next)}`}
           className="font-medium text-primary underline-offset-4 hover:underline"
         >
           Create one
