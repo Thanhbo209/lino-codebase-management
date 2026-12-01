@@ -1,6 +1,7 @@
 // app/(dashboard)/layout.tsx
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -51,9 +52,11 @@ async function AuthenticatedDashboard({
     redirect("/sign-in");
   }
 
+  const sidebarState = (await cookies()).get("sidebar_state")?.value;
+
   return (
     <WorkspaceProvider>
-      <SidebarProvider>
+      <SidebarProvider defaultOpen={sidebarState !== "false"}>
         <AppSidebar
           user={{
             email: user.email ?? "",
