@@ -18,6 +18,7 @@ const workspaceIdSchema = z.string().uuid();
 
 export type WorkspaceActionState = {
   error?: string;
+  attempt: number;
 };
 
 const activeWorkspaceCookieOptions = {
@@ -29,13 +30,17 @@ const activeWorkspaceCookieOptions = {
 };
 
 export async function createWorkspace(
-  _previousState: WorkspaceActionState,
+  previousState: WorkspaceActionState,
   formData: FormData,
 ): Promise<WorkspaceActionState> {
+  const attempt = previousState.attempt + 1;
   const parsedName = workspaceNameSchema.safeParse(formData.get("name"));
 
   if (!parsedName.success) {
-    return { error: parsedName.error.issues[0]?.message ?? "Invalid name." };
+    return {
+      error: parsedName.error.issues[0]?.message ?? "Invalid name.",
+      attempt,
+    };
   }
 
   const supabase = await createClient();
@@ -49,7 +54,10 @@ export async function createWorkspace(
       console.error("Unable to verify the user creating a workspace.", userError);
     }
 
-    return { error: "Please sign in again before creating a workspace." };
+    return {
+      error: "Please sign in again before creating a workspace.",
+      attempt,
+    };
   }
 
   const slugBase =
@@ -74,7 +82,10 @@ export async function createWorkspace(
       console.error("Unable to create a workspace.", error);
     }
 
-    return { error: "Workspace could not be created. Please try again." };
+    return {
+      error: "Workspace could not be created. Please try again.",
+      attempt,
+    };
   }
 
   const cookieStore = await cookies();

@@ -15,9 +15,6 @@ export function CreateWorkspaceDialog({
   open,
   onOpenChange,
 }: CreateWorkspaceDialogProps) {
-  const [state, formAction, isPending] = useActionState(createWorkspace, {});
-  const [workspaceName, setWorkspaceName] = useState("");
-
   return (
     <Dialog.Root
       open={open}
@@ -35,49 +32,63 @@ export function CreateWorkspaceDialog({
               from this menu.
             </Dialog.Description>
           </div>
-
-          <form action={formAction} className="mt-6 space-y-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium" htmlFor="workspace-name">
-                Workspace name
-              </label>
-              <Input
-                autoFocus
-                id="workspace-name"
-                maxLength={80}
-                name="name"
-                onChange={(event) => setWorkspaceName(event.currentTarget.value)}
-                placeholder="My workspace"
-                required
-                value={workspaceName}
-              />
-            </div>
-
-            {state.error && (
-              <p className="text-sm text-destructive" role="alert">
-                {state.error}
-              </p>
-            )}
-
-            <div className="flex justify-end gap-2">
-              <Dialog.Close
-                render={
-                  <Button
-                    disabled={isPending}
-                    type="button"
-                    variant="outline"
-                  />
-                }
-              >
-                Cancel
-              </Dialog.Close>
-              <Button disabled={isPending} type="submit">
-                {isPending ? "Creating..." : "Create workspace"}
-              </Button>
-            </div>
-          </form>
+          {open && <CreateWorkspaceForm />}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+function CreateWorkspaceForm() {
+  const [state, formAction, isPending] = useActionState(createWorkspace, {
+    attempt: 0,
+  });
+  const [workspaceName, setWorkspaceName] = useState("");
+  const [dismissedAttempt, setDismissedAttempt] = useState(-1);
+
+  return (
+    <form
+      action={formAction}
+      className="mt-6 space-y-4"
+      onSubmit={() => setDismissedAttempt(state.attempt)}
+    >
+      <div className="space-y-2">
+        <label className="text-sm font-medium" htmlFor="workspace-name">
+          Workspace name
+        </label>
+        <Input
+          autoFocus
+          id="workspace-name"
+          maxLength={80}
+          name="name"
+          onChange={(event) => {
+            setWorkspaceName(event.currentTarget.value);
+            setDismissedAttempt(state.attempt);
+          }}
+          placeholder="My workspace"
+          required
+          value={workspaceName}
+        />
+      </div>
+
+      {state.error && state.attempt !== dismissedAttempt && !isPending && (
+        <p className="text-sm text-destructive" role="alert">
+          {state.error}
+        </p>
+      )}
+
+      <div className="flex justify-end gap-2">
+        <Dialog.Close
+          render={
+            <Button disabled={isPending} type="button" variant="outline" />
+          }
+        >
+          Cancel
+        </Dialog.Close>
+        <Button disabled={isPending} type="submit">
+          {isPending ? "Creating..." : "Create workspace"}
+        </Button>
+      </div>
+    </form>
   );
 }
