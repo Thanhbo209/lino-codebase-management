@@ -7,13 +7,9 @@ import { usePathname } from "next/navigation";
 import {
   Building2,
   LayoutDashboard,
-  FolderGit2,
-  Users,
-  Settings,
   ChevronsUpDown,
   LogOut,
   UserRound,
-  User as UserIcon,
 } from "lucide-react";
 import {
   Sidebar,
@@ -52,9 +48,6 @@ interface AppSidebarProps {
 
 const navItems = [
   { title: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { title: "Repositories", href: "/dashboard/repositories", icon: FolderGit2 },
-  { title: "Members", href: "/dashboard/members", icon: Users },
-  { title: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
 
 export function AppSidebar({ user }: AppSidebarProps) {
@@ -194,13 +187,6 @@ export function AppSidebar({ user }: AppSidebarProps) {
                       </p>
                     </div>
                   </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    render={<Link href="/dashboard/settings" />}
-                  >
-                    <UserIcon aria-hidden="true" />
-                    <span>Profile</span>
-                  </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <form action={logoutAction} className="w-full">
