@@ -34,6 +34,7 @@ export function getSafeRedirectPath(
 ): string {
   if (
     !next ||
+    /[\u0000-\u001F\u007F-\u009F]/.test(next) ||
     !next.startsWith("/") ||
     next.startsWith("//") ||
     next.startsWith("/\\")

@@ -12,10 +12,23 @@ const PROTECTED_PREFIXES = [
 // Define auth routes that authenticated users should bounce away from
 const AUTH_ROUTES = ["/sign-in", "/sign-up", "/forgot-password"];
 
+function copySupabaseResponseState(
+  source: NextResponse,
+  destination: NextResponse,
+  headers: Record<string, string>,
+) {
+  source.cookies.getAll().forEach((cookie) => destination.cookies.set(cookie));
+  Object.entries(headers).forEach(([name, value]) =>
+    destination.headers.set(name, value),
+  );
+  return destination;
+}
+
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
     request,
   });
+  let supabaseHeaders: Record<string, string> = {};
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -25,7 +38,7 @@ export async function updateSession(request: NextRequest) {
         getAll() {
           return request.cookies.getAll();
         },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           // Update cookies on the incoming request so downstream Server Components read fresh tokens
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
@@ -37,6 +50,10 @@ export async function updateSession(request: NextRequest) {
           // Write updated cookies onto the outgoing response for the browser
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options),
+          );
+          supabaseHeaders = { ...headers };
+          Object.entries(supabaseHeaders).forEach(([name, value]) =>
+            supabaseResponse.headers.set(name, value),
           );
         },
       },
@@ -63,7 +80,11 @@ export async function updateSession(request: NextRequest) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/sign-in";
     loginUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(loginUrl);
+    return copySupabaseResponseState(
+      supabaseResponse,
+      NextResponse.redirect(loginUrl),
+      supabaseHeaders,
+    );
   }
 
   // Redirect already-authenticated users away from sign-in/sign-up
@@ -71,7 +92,11 @@ export async function updateSession(request: NextRequest) {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = "/dashboard";
     dashboardUrl.search = "";
-    return NextResponse.redirect(dashboardUrl);
+    return copySupabaseResponseState(
+      supabaseResponse,
+      NextResponse.redirect(dashboardUrl),
+      supabaseHeaders,
+    );
   }
 
   return supabaseResponse;
