@@ -1,0 +1,1 @@
+alter function public.jwt_workspace_id() set search_path = '';

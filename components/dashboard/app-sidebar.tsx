@@ -1,7 +1,7 @@
 // components/dashboard/app-sidebar.tsx
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   ChevronsUpDown,
   LogOut,
+  Plus,
   UserRound,
 } from "lucide-react";
 import {
@@ -35,6 +36,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { LinoLogo } from "@/components/brand/lino-logo";
+import { CreateWorkspaceDialog } from "@/components/dashboard/create-workspace-dialog";
 import { logOut } from "@/lib/auth/actions";
 import { useWorkspace } from "@/components/dashboard/workspace-context";
 
@@ -53,8 +56,15 @@ const navItems = [
 export function AppSidebar({ user }: AppSidebarProps) {
   const pathname = usePathname();
   const initials = user.name.slice(0, 2).toUpperCase();
-  const { selectedWorkspace, selectWorkspace } = useWorkspace();
+  const {
+    workspaces,
+    selectedWorkspace,
+    selectWorkspace,
+    isSwitching,
+    error: workspaceError,
+  } = useWorkspace();
   const [logoutState, logoutAction, isLoggingOut] = useActionState(logOut, {});
+  const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
 
   return (
     <Sidebar collapsible="icon">
@@ -63,15 +73,13 @@ export function AppSidebar({ user }: AppSidebarProps) {
           <SidebarMenuButton
             render={<DropdownMenuTrigger />}
             size="lg"
-            className="h-12 rounded-xl border border-transparent hover:border-sidebar-border data-popup-open:border-sidebar-border data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center"
+            className="h-17 rounded-md p-2 border border-transparent hover:border-sidebar-border data-popup-open:border-sidebar-border data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center"
+            aria-label="Lino workspace menu"
           >
-            <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-sidebar-primary text-sm font-semibold text-sidebar-primary-foreground shadow-sm group-data-[collapsible=icon]:size-8">
-              L
-            </div>
-            <div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-              <span className="truncate text-sm font-semibold">Lino</span>
-              <span className="mt-1 truncate text-xs text-muted-foreground">
-                {selectedWorkspace.name}
+            <div className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:flex-none">
+              <LinoLogo size={28} showWordmark />
+              <span className="mt-1 truncate text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                {selectedWorkspace?.name ?? "No workspace"}
               </span>
             </div>
             <ChevronsUpDown className="ml-auto size-4 group-data-[collapsible=icon]:hidden" />
@@ -84,35 +92,59 @@ export function AppSidebar({ user }: AppSidebarProps) {
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
-              <DropdownMenuRadioGroup
-                value={selectedWorkspace.id}
-                onValueChange={(value) => {
-                  if (value === "personal" || value === "codebase") {
-                    selectWorkspace(value);
-                  }
-                }}
+              {workspaces.length === 0 ? (
+                <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                  No workspaces yet.
+                </p>
+              ) : (
+                <DropdownMenuRadioGroup
+                  value={selectedWorkspace?.id ?? ""}
+                  onValueChange={(value) => void selectWorkspace(value)}
+                >
+                  {workspaces.map((workspace) => (
+                    <DropdownMenuRadioItem
+                      disabled={isSwitching}
+                      key={workspace.id}
+                      value={workspace.id}
+                    >
+                      {workspace.is_personal ? (
+                        <UserRound aria-hidden="true" />
+                      ) : (
+                        <Building2 aria-hidden="true" />
+                      )}
+                      <span>{workspace.name}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              )}
+              {workspaceError && (
+                <p className="px-2 py-1.5 text-xs text-destructive" role="alert">
+                  {workspaceError}
+                </p>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => setCreateWorkspaceOpen(true)}
               >
-                <DropdownMenuRadioItem value="personal">
-                  <UserRound aria-hidden="true" />
-                  <span>Personal Workspace</span>
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="codebase">
-                  <Building2 aria-hidden="true" />
-                  <span>Codebase Workspace</span>
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
+                <Plus aria-hidden="true" />
+                <span>Create Workspace</span>
+              </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        <CreateWorkspaceDialog
+          open={createWorkspaceOpen}
+          onOpenChange={setCreateWorkspaceOpen}
+        />
       </SidebarHeader>
 
       <SidebarContent className="px-1 group-data-[collapsible=icon]:px-0">
         <SidebarGroup className="px-2 py-2 group-data-[collapsible=icon]:px-0">
-          <SidebarGroupLabel className="px-3 text-[11px] font-semibold uppercase tracking-[0.12em]">
+          <SidebarGroupLabel className="text-[11px] font-semibold uppercase tracking-[0.12em]">
             Workspace
           </SidebarGroupLabel>
           <SidebarGroupContent>
-            <SidebarMenu className="gap-1 group-data-[collapsible=icon]:items-center">
+            <SidebarMenu className="gap-3 group-data-[collapsible=icon]:items-center">
               {navItems.map((item) => {
                 const isActive =
                   item.href === "/dashboard"
@@ -131,7 +163,7 @@ export function AppSidebar({ user }: AppSidebarProps) {
                       }
                       isActive={isActive}
                       tooltip={item.title}
-                      className="h-10 rounded-lg data-active:bg-primary data-active:text-primary-foreground data-active:hover:bg-primary data-active:hover:text-primary-foreground"
+                      className="h-7 rounded-md data-active:bg-primary data-active:text-primary-foreground data-active:hover:bg-primary data-active:hover:text-primary-foreground"
                     >
                       <item.icon aria-hidden="true" />
                       <span className="group-data-[collapsible=icon]:hidden">

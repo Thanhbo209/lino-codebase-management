@@ -9,6 +9,13 @@ const outfit = Outfit({
   subsets: ["latin"],
 });
 
+const brandFont = Outfit({
+  variable: "--font-brand",
+  weight: ["600", "700"],
+  subsets: ["latin"],
+  display: "swap",
+});
+
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -27,6 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         "h-full",
         "antialiased",
         outfit.variable,
+        brandFont.variable,
         geistMono.variable,
         "font-sans",
       )}
