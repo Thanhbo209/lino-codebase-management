@@ -105,6 +105,7 @@ export function RepositoryCanvas({
   const [detailHoveredSelection, setDetailHoveredSelection] =
     useState<Selection>(null);
   const [fileTypesExpanded, setFileTypesExpanded] = useState(false);
+  const [selectedFileType, setSelectedFileType] = useState<string | null>(null);
   const [detailsWidth, setDetailsWidth] = useState(DEFAULT_DETAILS_WIDTH);
   const viewportRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(1);
@@ -132,6 +133,17 @@ export function RepositoryCanvas({
   const fileTypeCounts = useMemo(
     () => countFileTypes(result.files),
     [result.files],
+  );
+  const categoryFilePaths = useMemo(
+    () =>
+      selectedFileType === null
+        ? null
+        : new Set(
+            result.files
+              .filter((file) => file.extension === selectedFileType)
+              .map((file) => file.path),
+          ),
+    [result.files, selectedFileType],
   );
 
   const focusSelection =
@@ -446,22 +458,37 @@ export function RepositoryCanvas({
         >
           {fileTypeCounts.map((fileType) => (
             <li
-              className="flex items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-xs"
+              className="text-xs"
               key={fileType.type}
             >
-              <span
-                aria-hidden="true"
-                className="size-2 shrink-0 rounded-full"
-                style={{
-                  backgroundColor: getFileTypeDotColor(fileType.type),
-                }}
-              />
-              <span className="min-w-0 flex-1 truncate font-mono">
-                {fileType.type}
-              </span>
-              <span className="shrink-0 tabular-nums text-muted-foreground">
-                {fileType.count}
-              </span>
+              <button
+                aria-pressed={selectedFileType === fileType.type}
+                className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left ${
+                  selectedFileType === fileType.type
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+                }`}
+                onClick={() =>
+                  setSelectedFileType((current) =>
+                    current === fileType.type ? null : fileType.type,
+                  )
+                }
+                type="button"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className="size-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: getFileTypeDotColor(fileType.type),
+                    }}
+                  />
+                  <span className="truncate font-mono">{fileType.type}</span>
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  {fileType.count}
+                </span>
+              </button>
             </li>
           ))}
         </ul>
@@ -562,9 +589,17 @@ export function RepositoryCanvas({
                 if (!source || !target) {
                   return null;
                 }
+                const matchesCategory =
+                  categoryFilePaths === null ||
+                  connection.fileEdges.some(
+                    (edge) =>
+                      categoryFilePaths.has(edge.sourceFile) ||
+                      categoryFilePaths.has(edge.targetFile),
+                  );
                 const active =
-                  !focusSelection ||
-                  focus.activeConnections.has(connection.id);
+                  (!focusSelection ||
+                    focus.activeConnections.has(connection.id)) &&
+                  matchesCategory;
                 return (
                   <path
                     d={connectionPath(source, target, model.nodes)}
@@ -598,6 +633,7 @@ export function RepositoryCanvas({
               >
                 <FolderCard
                   activeVisuals={focus.activeVisuals}
+                  categoryFilePaths={categoryFilePaths}
                   hoveredSelection={mapHoveredSelection}
                   node={node}
                   onHoverChange={(nextSelection) =>
@@ -660,9 +696,17 @@ export function RepositoryCanvas({
                 if (!terminals) {
                   return [];
                 }
+                const matchesCategory =
+                  categoryFilePaths === null ||
+                  connection.fileEdges.some(
+                    (edge) =>
+                      categoryFilePaths.has(edge.sourceFile) ||
+                      categoryFilePaths.has(edge.targetFile),
+                  );
                 const active =
-                  !focusSelection ||
-                  focus.activeConnections.has(connection.id);
+                  (!focusSelection ||
+                    focus.activeConnections.has(connection.id)) &&
+                  matchesCategory;
                 const dots = [];
                 if (isRowVisual(connection.sourceId)) {
                   dots.push(
@@ -717,6 +761,7 @@ function FolderCard({
   selection,
   hoveredSelection,
   activeVisuals,
+  categoryFilePaths,
   onFolderToggle,
   onFileListScroll,
   onFileSelect,
@@ -726,6 +771,7 @@ function FolderCard({
   selection: Selection;
   hoveredSelection: Selection;
   activeVisuals: Set<string>;
+  categoryFilePaths: ReadonlySet<string> | null;
   onFolderToggle: () => void;
   onFileListScroll: (scrollTop: number) => void;
   onFileSelect: (filePath: string) => void;
@@ -737,6 +783,12 @@ function FolderCard({
     !selection ||
     activeVisuals.has(node.id) ||
     node.fileRows.some((row) => activeVisuals.has(row.id));
+  const categoryMatchedCount =
+    categoryFilePaths === null
+      ? 0
+      : node.files.filter((file) => categoryFilePaths.has(file.path)).length;
+  const isCategoryRelated =
+    categoryFilePaths === null || categoryMatchedCount > 0;
   const isHoveredNode =
     hoveredSelection?.type === "folder"
       ? hoveredSelection.path === node.path
@@ -750,7 +802,7 @@ function FolderCard({
       data-selected={isSelectedFolder}
       onPointerEnter={() => onHoverChange({ type: "folder", path: node.path })}
       onPointerLeave={() => onHoverChange(null)}
-      style={{ opacity: isPanelRelated ? 1 : 0.28 }}
+      style={{ opacity: isPanelRelated && isCategoryRelated ? 1 : 0.22 }}
     >
       <button
         aria-expanded={node.expanded}
@@ -775,6 +827,9 @@ function FolderCard({
           </div>
           <div className="repository-canvas__node-meta mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px]">
             <span>{node.files.length} files</span>
+            {node.expanded && categoryFilePaths !== null && (
+              <span>{categoryMatchedCount} matched</span>
+            )}
             <span className="inline-flex items-center gap-1">
               <GitFork aria-hidden="true" className="size-3" />
               {node.fanIn} in
@@ -803,7 +858,11 @@ function FolderCard({
             const file = row.file;
             const selected =
               selection?.type === "file" && selection.path === file.path;
-            const active = !selection || activeVisuals.has(row.id);
+            const matchesCategory =
+              categoryFilePaths === null ||
+              categoryFilePaths.has(file.path);
+            const active =
+              (!selection || activeVisuals.has(row.id)) && matchesCategory;
 
             return (
               <button

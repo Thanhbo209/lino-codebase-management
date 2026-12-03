@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import type {
   KeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -12,6 +13,15 @@ import {
   buildRepositoryDetailModel,
   countFileTypes,
 } from "@/lib/canvas/repository-detail-model";
+import {
+  buildRepositoryInsights,
+  DEFAULT_GRAPH_WALK_DEPTH,
+  walkDependencyGraph,
+} from "@/lib/canvas/repository-graph-analysis";
+import type {
+  GraphWalkDirection,
+  RepositoryInsights,
+} from "@/lib/canvas/repository-graph-analysis";
 import type { CanvasSelection } from "@/lib/canvas/repository-canvas-geometry";
 
 type DetailTab = "structure" | "explanation";
@@ -59,6 +69,10 @@ export function RepositoryDetailPane({
   } | null>(null);
   const detailModel = useMemo(
     () => buildRepositoryDetailModel(result),
+    [result],
+  );
+  const repositoryInsights = useMemo(
+    () => buildRepositoryInsights(result),
     [result],
   );
   const filesByPath = useMemo(
@@ -293,6 +307,7 @@ export function RepositoryDetailPane({
           </div>
         ) : file ? (
           <FileStructure
+            edges={result.edges}
             file={file}
             dependencies={fileRelationships?.dependencies ?? []}
             dependents={fileRelationships?.dependents ?? []}
@@ -309,6 +324,7 @@ export function RepositoryDetailPane({
           />
         ) : (
           <RepositoryStructure
+            insights={repositoryInsights}
             repositoryName={repositoryName}
             summary={detailModel}
             hoveredPaths={hoveredPaths}
@@ -324,12 +340,14 @@ export function RepositoryDetailPane({
 function RepositoryStructure({
   repositoryName,
   summary,
+  insights,
   hoveredPaths,
   onFileSelect,
   onHover,
 }: {
   repositoryName: string;
   summary: ReturnType<typeof buildRepositoryDetailModel>;
+  insights: RepositoryInsights;
   hoveredPaths: ReadonlySet<string>;
   onFileSelect: (path: string) => void;
   onHover: (selection: CanvasSelection) => void;
@@ -442,7 +460,174 @@ function RepositoryStructure({
           No framework adapter applied, so no file was matched to a role.
         </p>
       </section>
+
+      <InsightsPanel
+        insights={insights}
+        hoveredPaths={hoveredPaths}
+        onFileSelect={onFileSelect}
+        onHover={onHover}
+      />
     </div>
+  );
+}
+
+function InsightsPanel({
+  insights,
+  hoveredPaths,
+  onFileSelect,
+  onHover,
+}: {
+  insights: RepositoryInsights;
+  hoveredPaths: ReadonlySet<string>;
+  onFileSelect: (path: string) => void;
+  onHover: (selection: CanvasSelection) => void;
+}) {
+  const findingCount =
+    insights.filesNothingImports.length +
+    insights.importCycles.length +
+    insights.unusualImportCounts.length +
+    insights.longFiles.length;
+
+  return (
+    <details className="border-t border-border pt-3">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[10px] font-semibold">
+        <span>Insights</span>
+        <span className="ml-auto tabular-nums text-muted-foreground">
+          {findingCount}
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className="size-3 text-muted-foreground"
+        />
+      </summary>
+      <div className="mt-3 space-y-4">
+        <InsightFileSection
+          title="Files nothing imports"
+          description="These files have no incoming imports and are not recognized framework entry points."
+          files={insights.filesNothingImports}
+          hoveredPaths={hoveredPaths}
+          countDirection="out"
+          onFileSelect={onFileSelect}
+          onHover={onHover}
+        />
+        <section>
+          <InsightHeading
+            title="Import cycles"
+            description="These files form a closed path in the import graph."
+          />
+          {insights.importCycles.length > 0 ? (
+            <div className="mt-1 space-y-2">
+              {insights.importCycles.map((cycle, cycleIndex) => (
+                <div
+                  className="border-l border-border pl-2"
+                  key={cycle.join("|")}
+                >
+                  <p className="text-[9px] text-muted-foreground">
+                    Cycle {cycleIndex + 1} · {cycle.length} files
+                  </p>
+                  {cycle.map((path, index) => (
+                    <FilePathRow
+                      hovered={hoveredPaths.has(path)}
+                      key={path}
+                      onFileSelect={onFileSelect}
+                      onHover={onHover}
+                      path={path}
+                      trailingLabel={
+                        index === cycle.length - 1 ? "back to start" : "to next"
+                      }
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <EmptyList>No import cycles found.</EmptyList>
+          )}
+        </section>
+        <InsightFileSection
+          title="Unusually imported files"
+          description="These files are imported by an unusually high number of files."
+          files={insights.unusualImportCounts}
+          hoveredPaths={hoveredPaths}
+          countDirection="in"
+          onFileSelect={onFileSelect}
+          onHover={onHover}
+        />
+        <InsightFileSection
+          title="Long files"
+          description="These files exceed the 500-line threshold."
+          files={insights.longFiles}
+          hoveredPaths={hoveredPaths}
+          countLabel="lines"
+          onFileSelect={onFileSelect}
+          onHover={onHover}
+        />
+      </div>
+    </details>
+  );
+}
+
+function InsightFileSection({
+  title,
+  description,
+  files,
+  hoveredPaths,
+  countDirection,
+  countLabel,
+  onFileSelect,
+  onHover,
+}: {
+  title: string;
+  description: string;
+  files: RepositoryInsights["filesNothingImports"];
+  hoveredPaths: ReadonlySet<string>;
+  countDirection?: "in" | "out";
+  countLabel?: string;
+  onFileSelect: (path: string) => void;
+  onHover: (selection: CanvasSelection) => void;
+}) {
+  return (
+    <section>
+      <InsightHeading title={title} description={description} />
+      {files.length > 0 ? (
+        <div className="mt-1">
+          {files.map((file) => (
+            <FilePathRow
+              count={countDirection ? file.count : undefined}
+              countDirection={countDirection}
+              countLabel={countLabel}
+              hovered={hoveredPaths.has(file.path)}
+              key={file.path}
+              onFileSelect={onFileSelect}
+              onHover={onHover}
+              path={file.path}
+              trailingLabel={
+                countLabel === "lines" ? `${file.count} lines` : undefined
+              }
+            />
+          ))}
+        </div>
+      ) : (
+        <EmptyList>None found.</EmptyList>
+      )}
+    </section>
+  );
+}
+
+function InsightHeading({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <>
+      <h4 className="text-[9px] font-semibold">{title}</h4>
+      <p className="mt-0.5 text-[8px] leading-relaxed text-muted-foreground">
+        {description}
+      </p>
+    </>
   );
 }
 
@@ -492,6 +677,7 @@ function MoreFilesButton({
 
 function FileStructure({
   file,
+  edges,
   dependencies,
   dependents,
   hoveredPaths,
@@ -499,12 +685,25 @@ function FileStructure({
   onHover,
 }: {
   file: ParsedFile;
+  edges: RepositoryParseResult["edges"];
   dependencies: string[];
   dependents: string[];
   hoveredPaths: ReadonlySet<string>;
   onFileSelect: (path: string) => void;
   onHover: (selection: CanvasSelection) => void;
 }) {
+  const [activeWalk, setActiveWalk] = useState<
+    "blast-radius" | "dependency-chain" | null
+  >(null);
+  const walkItems = useMemo(() => {
+    if (!activeWalk) {
+      return [];
+    }
+    const direction: GraphWalkDirection =
+      activeWalk === "blast-radius" ? "dependents" : "dependencies";
+    return walkDependencyGraph(edges, file.path, direction);
+  }, [activeWalk, edges, file.path]);
+
   return (
     <div className="space-y-5 p-4">
       <section>
@@ -530,6 +729,71 @@ function FileStructure({
           value={file.lineCount === null ? "Unknown" : file.lineCount}
         />
       </dl>
+
+      <section>
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            aria-pressed={activeWalk === "blast-radius"}
+            className={`rounded-sm border px-2 py-1 text-[9px] transition-colors ${
+              activeWalk === "blast-radius"
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-foreground hover:bg-accent"
+            }`}
+            onClick={() =>
+              setActiveWalk((current) =>
+                current === "blast-radius" ? null : "blast-radius",
+              )
+            }
+            title="Files that depend on this file, through two levels"
+            type="button"
+          >
+            Blast radius
+          </button>
+          <button
+            aria-pressed={activeWalk === "dependency-chain"}
+            className={`rounded-sm border px-2 py-1 text-[9px] transition-colors ${
+              activeWalk === "dependency-chain"
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-foreground hover:bg-accent"
+            }`}
+            onClick={() =>
+              setActiveWalk((current) =>
+                current === "dependency-chain" ? null : "dependency-chain",
+              )
+            }
+            title="Files this file depends on, through two levels"
+            type="button"
+          >
+            Dependency chain
+          </button>
+        </div>
+        {activeWalk && (
+          <div className="mt-2 border-y border-border py-2">
+            <p className="text-[9px] text-muted-foreground">
+              {activeWalk === "blast-radius"
+                ? "Dependents"
+                : "Dependencies"}{" "}
+              within {DEFAULT_GRAPH_WALK_DEPTH} levels · {walkItems.length} files
+            </p>
+            {walkItems.length > 0 ? (
+              <div className="mt-1">
+                {walkItems.map((item) => (
+                  <FilePathRow
+                    hovered={hoveredPaths.has(item.path)}
+                    key={item.path}
+                    onFileSelect={onFileSelect}
+                    onHover={onHover}
+                    path={item.path}
+                    trailingLabel={`depth ${item.depth}`}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyList>No files within two levels.</EmptyList>
+            )}
+          </div>
+        )}
+      </section>
 
       <RelationshipList
         title="Imports (internal files)"
@@ -655,6 +919,7 @@ function FilePathRow({
   count,
   countDirection,
   countLabel,
+  trailingLabel,
   hovered,
   onFileSelect,
   onHover,
@@ -663,6 +928,7 @@ function FilePathRow({
   count?: number;
   countDirection?: "in" | "out";
   countLabel?: string;
+  trailingLabel?: string;
   hovered: boolean;
   onFileSelect: (path: string) => void;
   onHover: (selection: CanvasSelection) => void;
@@ -670,9 +936,11 @@ function FilePathRow({
   return (
     <button
       aria-label={
-        count === undefined
-          ? path
-          : `${path}, ${count} ${countLabel ?? "related files"}`
+        trailingLabel
+          ? `${path}, ${trailingLabel}`
+          : count === undefined
+            ? path
+            : `${path}, ${count} ${countLabel ?? "related files"}`
       }
       className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 py-[3px] text-left font-mono text-[9px] transition-colors ${
         hovered
@@ -686,22 +954,28 @@ function FilePathRow({
       type="button"
     >
       <span className="min-w-0 truncate">{path}</span>
-      {count !== undefined && (
-        <span
-          className={`shrink-0 tabular-nums ${
-            countDirection === "in"
-              ? "text-emerald-400"
-              : countDirection === "out"
-                ? "text-amber-300"
-                : "text-muted-foreground"
-          }`}
-        >
-          {countDirection === "in"
-            ? `←${count}`
-            : countDirection === "out"
-              ? `${count}→`
-              : count}
+      {trailingLabel ? (
+        <span className="shrink-0 text-[8px] tabular-nums text-muted-foreground">
+          {trailingLabel}
         </span>
+      ) : (
+        count !== undefined && (
+          <span
+            className={`shrink-0 tabular-nums ${
+              countDirection === "in"
+                ? "text-emerald-400"
+                : countDirection === "out"
+                  ? "text-amber-300"
+                  : "text-muted-foreground"
+            }`}
+          >
+            {countDirection === "in"
+              ? `in ${count}`
+              : countDirection === "out"
+                ? `out ${count}`
+                : count}
+          </span>
+        )
       )}
     </button>
   );

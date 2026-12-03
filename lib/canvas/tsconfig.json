@@ -13,6 +13,7 @@
     "repository-canvas-model.ts",
     "repository-canvas-geometry.ts",
     "repository-detail-model.ts",
+    "repository-graph-analysis.ts",
     "../parser/types.ts"
   ]
 }

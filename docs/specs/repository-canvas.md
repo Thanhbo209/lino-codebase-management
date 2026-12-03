@@ -37,3 +37,12 @@ each extension in the parser output, with a distinct color marker for common
 TypeScript and JavaScript extensions. The repository summary shows skipped and
 unresolved counts, ranks incoming and outgoing dependencies, and initially
 shows ten paths per ranked list with a control to reveal the rest.
+
+The file-type rail dims nonmatching files and connections without removing
+them; expanded folder panels show how many files match the active extension.
+Selected files can show their blast radius or dependency chain, each traversed
+two levels from the shared edge list. The collapsed Insights section reports
+unimported reading starts (excluding recognized convention entry points),
+iteratively detected import cycles, unusually high fan-in (at least ten and
+above the 75th-percentile-plus-IQR threshold), and files longer than 500 lines.
+These findings are computed locally from the parser output.
