@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "parse:repo": "pnpm exec tsc --project parser/tsconfig.json && node .parser-build/cli.js",
+    "test:parser": "pnpm exec tsc --project parser/tsconfig.json && node --test .parser-build/tests/parser.test.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
