@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
   ChevronDown,
@@ -8,6 +8,9 @@ import {
   GitBranch,
   GitFork,
   Layers3,
+  Minus,
+  Plus,
+  RotateCcw,
 } from "lucide-react";
 import type { RepositoryParseResult } from "@/lib/parser/types";
 import {
@@ -111,7 +114,10 @@ export function RepositoryCanvas({
   const zoomRef = useRef(1);
   const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
   const interactionRef = useRef<CanvasInteraction | null>(null);
-  const suppressClickUntilRef = useRef(0);
+  const suppressNextClickRef = useRef(false);
+  const mapHoverClearTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const nodeRefs = useRef(new Map<string, SVGForeignObjectElement>());
   const previousExpandedFolders = useRef(expandedFolders);
 
@@ -146,16 +152,110 @@ export function RepositoryCanvas({
     [result.files, selectedFileType],
   );
 
-  const focusSelection =
-    detailHoveredSelection ?? mapHoveredSelection ?? selection;
-  const focus = useMemo(
-    () => getFocus(focusSelection, model.nodes, model.connections),
-    [focusSelection, model.connections, model.nodes],
-  );
+  const hoverSelection = detailHoveredSelection ?? mapHoveredSelection;
+  const focusSelection = hoverSelection ?? selection;
+  const focus = useMemo(() => {
+    const selectedFocus = getFocus(selection, model.nodes, model.connections);
+    if (!hoverSelection) {
+      return selectedFocus;
+    }
+    const hoveredFocus = getFocus(
+      hoverSelection,
+      model.nodes,
+      model.connections,
+    );
+    return {
+      activeVisuals: new Set([
+        ...selectedFocus.activeVisuals,
+        ...hoveredFocus.activeVisuals,
+      ]),
+      activeConnections: new Set([
+        ...selectedFocus.activeConnections,
+        ...hoveredFocus.activeConnections,
+      ]),
+    };
+  }, [hoverSelection, model.connections, model.nodes, selection]);
   const colorsByConnection = useMemo(
     () => createConnectionColors(model.connections),
     [model.connections],
   );
+  const zoomTo = useCallback(
+    (requestedZoom: number, viewportX: number, viewportY: number) => {
+      const viewport = viewportRef.current;
+      if (!viewport) {
+        return;
+      }
+      const nextZoom = Math.min(
+        MAX_CANVAS_ZOOM,
+        Math.max(MIN_CANVAS_ZOOM, requestedZoom),
+      );
+      if (nextZoom === zoomRef.current) {
+        return;
+      }
+      zoomAnchorRef.current = {
+        contentX: (viewport.scrollLeft + viewportX) / zoomRef.current,
+        contentY: (viewport.scrollTop + viewportY) / zoomRef.current,
+        viewportX,
+        viewportY,
+      };
+      zoomRef.current = nextZoom;
+      setZoom(nextZoom);
+    },
+    [],
+  );
+
+  function clearMapHoverClearTimeout() {
+    if (mapHoverClearTimeoutRef.current !== null) {
+      clearTimeout(mapHoverClearTimeoutRef.current);
+      mapHoverClearTimeoutRef.current = null;
+    }
+  }
+
+  function handleMapHoverChange(nextSelection: Selection) {
+    if (mapHoverClearTimeoutRef.current !== null) {
+      clearTimeout(mapHoverClearTimeoutRef.current);
+      mapHoverClearTimeoutRef.current = null;
+    }
+    if (nextSelection) {
+      setMapHoveredSelection(nextSelection);
+      return;
+    }
+    mapHoverClearTimeoutRef.current = setTimeout(() => {
+      mapHoverClearTimeoutRef.current = null;
+      setMapHoveredSelection(null);
+    }, 1200);
+  }
+
+  function handleMapHoverActionInteraction(active: boolean) {
+    if (active) {
+      clearMapHoverClearTimeout();
+    } else {
+      handleMapHoverChange(null);
+    }
+  }
+
+  function selectCanvasItem(nextSelection: Selection) {
+    clearMapHoverClearTimeout();
+    setMapHoveredSelection(null);
+    setDetailHoveredSelection(null);
+    setSelection(nextSelection);
+  }
+
+  function selectFile(path: string) {
+    selectCanvasItem({ type: "file", path });
+  }
+
+  function zoomBy(factor: number) {
+    const viewport = viewportRef.current;
+    if (!viewport) {
+      return;
+    }
+    zoomTo(
+      zoomRef.current * factor,
+      viewport.clientWidth / 2,
+      viewport.clientHeight / 2,
+    );
+  }
 
   useEffect(() => {
     const viewportElement = viewportRef.current;
@@ -167,6 +267,7 @@ export function RepositoryCanvas({
       if (event.button !== 0 || !(event.target instanceof Element)) {
         return;
       }
+      suppressNextClickRef.current = false;
 
       const target = event.target;
       const nodeHeader = target.closest(".repository-canvas__node-header");
@@ -279,15 +380,18 @@ export function RepositoryCanvas({
         delete viewportElement.dataset.panning;
       }
       if (interaction.moved) {
-        suppressClickUntilRef.current = performance.now() + 200;
+        suppressNextClickRef.current = true;
       }
       interactionRef.current = null;
     };
 
     const handleClickCapture = (event: MouseEvent) => {
-      if (performance.now() < suppressClickUntilRef.current) {
-        event.preventDefault();
-        event.stopPropagation();
+      if (suppressNextClickRef.current) {
+        suppressNextClickRef.current = false;
+        if (event.detail > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
       }
     };
 
@@ -306,6 +410,10 @@ export function RepositoryCanvas({
       window.removeEventListener("pointercancel", handlePointerEnd);
       viewportElement.removeEventListener("click", handleClickCapture, true);
       delete viewportElement.dataset.panning;
+      if (mapHoverClearTimeoutRef.current !== null) {
+        clearTimeout(mapHoverClearTimeoutRef.current);
+        mapHoverClearTimeoutRef.current = null;
+      }
       interactionRef.current = null;
     };
   }, []);
@@ -334,33 +442,16 @@ export function RepositoryCanvas({
           : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
             ? event.deltaY * viewportElement.clientHeight
             : event.deltaY;
-      const nextZoom = Math.min(
-        MAX_CANVAS_ZOOM,
-        Math.max(
-          MIN_CANVAS_ZOOM,
-          zoomRef.current * Math.exp(-deltaY * 0.001),
-        ),
-      );
-      if (nextZoom === zoomRef.current) {
-        return;
-      }
-
+      const nextZoom = zoomRef.current * Math.exp(-deltaY * 0.001);
       const bounds = viewportElement.getBoundingClientRect();
       const viewportX = event.clientX - bounds.left;
       const viewportY = event.clientY - bounds.top;
-      zoomAnchorRef.current = {
-        contentX: (viewportElement.scrollLeft + viewportX) / zoomRef.current,
-        contentY: (viewportElement.scrollTop + viewportY) / zoomRef.current,
-        viewportX,
-        viewportY,
-      };
-      zoomRef.current = nextZoom;
-      setZoom(nextZoom);
+      zoomTo(nextZoom, viewportX, viewportY);
     }
 
     viewportElement.addEventListener("wheel", handleWheel, { passive: false });
     return () => viewportElement.removeEventListener("wheel", handleWheel);
-  }, []);
+  }, [zoomTo]);
 
   useEffect(() => {
     const viewport = viewportRef.current;
@@ -403,7 +494,7 @@ export function RepositoryCanvas({
 
   function openFolder(folder: string) {
     setExpandedFolders((current) => new Set(current).add(folder));
-    setSelection({ type: "folder", path: folder });
+    selectCanvasItem({ type: "folder", path: folder });
   }
 
   return (
@@ -437,7 +528,7 @@ export function RepositoryCanvas({
                 ? "Collapse file type counts"
                 : "Expand file type counts"
             }
-            className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+            className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             onClick={() => setFileTypesExpanded((expanded) => !expanded)}
             type="button"
           >
@@ -511,7 +602,7 @@ export function RepositoryCanvas({
               <h1 className="truncate text-sm font-semibold tracking-tight">
                 {repositoryName}
               </h1>
-              <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Preview
               </span>
             </div>
@@ -521,12 +612,51 @@ export function RepositoryCanvas({
               {model.foldThreshold}
             </p>
           </div>
-          <span
-            aria-live="polite"
-            className="shrink-0 text-xs tabular-nums text-muted-foreground"
+          <div
+            aria-label="Canvas zoom controls"
+            className="flex shrink-0 items-center gap-1"
+            role="group"
           >
-            {Math.round(zoom * 100)}%
-          </span>
+            <button
+              aria-label="Zoom out"
+              className="inline-flex size-8 items-center justify-center rounded-sm border border-border hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={zoom <= MIN_CANVAS_ZOOM}
+              onClick={() => zoomBy(1 / 1.2)}
+              type="button"
+            >
+              <Minus aria-hidden="true" className="size-4" />
+            </button>
+            <span
+              aria-live="polite"
+              className="min-w-12 text-center text-sm tabular-nums text-muted-foreground"
+            >
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              aria-label="Zoom in"
+              className="inline-flex size-8 items-center justify-center rounded-sm border border-border hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={zoom >= MAX_CANVAS_ZOOM}
+              onClick={() => zoomBy(1.2)}
+              type="button"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+            </button>
+            <button
+              aria-label="Reset zoom"
+              className="inline-flex h-8 items-center gap-1 rounded-sm border border-border px-2 text-xs hover:bg-accent"
+              disabled={zoom === 1}
+              onClick={() => {
+                const viewport = viewportRef.current;
+                if (viewport) {
+                  zoomTo(1, viewport.clientWidth / 2, viewport.clientHeight / 2);
+                }
+              }}
+              type="button"
+            >
+              <RotateCcw aria-hidden="true" className="size-3.5" />
+              Reset
+            </button>
+          </div>
         </div>
 
         <div
@@ -537,9 +667,7 @@ export function RepositoryCanvas({
               target instanceof Element &&
               !target.closest(".repository-canvas__node")
             ) {
-              setSelection(null);
-              setMapHoveredSelection(null);
-              setDetailHoveredSelection(null);
+              selectCanvasItem(null);
             }
           }}
           ref={viewportRef}
@@ -636,9 +764,7 @@ export function RepositoryCanvas({
                   categoryFilePaths={categoryFilePaths}
                   hoveredSelection={mapHoveredSelection}
                   node={node}
-                  onHoverChange={(nextSelection) =>
-                    setMapHoveredSelection(nextSelection)
-                  }
+                  onHoverChange={handleMapHoverChange}
                   onFileListScroll={(scrollTop) => {
                     setFolderScrollOffsets((current) => {
                       if (current.get(node.path) === scrollTop) {
@@ -649,9 +775,7 @@ export function RepositoryCanvas({
                       return next;
                     });
                   }}
-                  onFileSelect={(filePath) =>
-                    setSelection({ type: "file", path: filePath })
-                  }
+                  onFileSelect={selectFile}
                   onFolderToggle={() => {
                     if (!node.expanded) {
                       openFolder(node.path);
@@ -665,10 +789,10 @@ export function RepositoryCanvas({
                         next.delete(node.path);
                         return next;
                       });
-                      setSelection({ type: "folder", path: node.path });
+                      selectCanvasItem({ type: "folder", path: node.path });
                     }
                   }}
-                  selection={focusSelection}
+                  selection={selection}
                 />
               </foreignObject>
             ))}
@@ -745,8 +869,9 @@ export function RepositoryCanvas({
         hoveredSelection={detailHoveredSelection ?? mapHoveredSelection}
         mapHoveredSelection={mapHoveredSelection}
         onDetailsWidthChange={(width) => setDetailsWidth(width)}
-        onFileSelect={(path) => setSelection({ type: "file", path })}
-        onSelectionSelect={(nextSelection) => setSelection(nextSelection)}
+        onFileSelect={selectFile}
+        onSelectionSelect={selectCanvasItem}
+        onMapHoverActionInteraction={handleMapHoverActionInteraction}
         onHover={(nextSelection) => setDetailHoveredSelection(nextSelection)}
         repositoryName={repositoryName}
         result={result}
@@ -821,11 +946,11 @@ function FolderCard({
               aria-hidden="true"
               className="repository-canvas__node-icon size-3.5 shrink-0"
             />
-            <span className="repository-canvas__node-label truncate text-[13px] font-semibold tracking-tight">
+            <span className="repository-canvas__node-label truncate text-sm font-semibold tracking-tight">
               {node.label}
             </span>
           </div>
-          <div className="repository-canvas__node-meta mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px]">
+          <div className="repository-canvas__node-meta mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
             <span>{node.files.length} files</span>
             {node.expanded && categoryFilePaths !== null && (
               <span>{categoryMatchedCount} matched</span>
@@ -838,7 +963,7 @@ function FolderCard({
           </div>
         </div>
         {node.expanded && (
-          <span className="repository-canvas__node-close shrink-0 rounded-md border px-1.5 py-1 text-[9px]">
+          <span className="repository-canvas__node-close shrink-0 rounded-md border px-1.5 py-1 text-xs">
             Close
           </span>
         )}
@@ -885,10 +1010,10 @@ function FolderCard({
                   aria-hidden="true"
                   className="repository-canvas__file-icon size-3.5 shrink-0"
                 />
-                <span className="repository-canvas__file-name min-w-0 flex-1 truncate font-mono text-[10px]">
+                <span className="repository-canvas__file-name min-w-0 flex-1 truncate font-mono text-xs">
                   {file.path.split("/").at(-1)}
                 </span>
-                <span className="repository-canvas__file-fanin shrink-0 text-[9px] tabular-nums">
+                <span className="repository-canvas__file-fanin shrink-0 text-xs tabular-nums">
                   {file.fanIn}
                 </span>
               </button>

@@ -46,3 +46,10 @@ unimported reading starts (excluding recognized convention entry points),
 iteratively detected import cycles, unusually high fan-in (at least ten and
 above the 75th-percentile-plus-IQR threshold), and files longer than 500 lines.
 These findings are computed locally from the parser output.
+
+Canvas and detail-pane labels use a 12px minimum size, with headings and key
+values enlarged for readability.
+
+Auto-placed nodes preserve an edge gutter for dependency paths. Partially
+visible file rows retain their edges while scrolling; keyboard-operable zoom
+controls and a repository-overview button are available in the interface.

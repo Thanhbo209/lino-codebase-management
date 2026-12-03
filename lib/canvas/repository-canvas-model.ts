@@ -8,8 +8,10 @@ export const MAX_FOLDER_NODES = 24;
 export const MIN_FOLD_THRESHOLD = 2;
 export const MAX_VISIBLE_FILES = 6;
 
-const NODE_TOP = 48;
-const NODE_LEFT = 48;
+const POSITION_JITTER = 64;
+const EDGE_GUTTER = 64;
+const NODE_TOP = POSITION_JITTER + EDGE_GUTTER;
+const NODE_LEFT = POSITION_JITTER + EDGE_GUTTER;
 const NODE_SLOT_WIDTH = 340;
 const PANEL_HEADER_HEIGHT = 68;
 const FILE_ROW_HEIGHT = 34;
@@ -17,7 +19,6 @@ const PANEL_PADDING = 10;
 const NODE_CELL_WIDTH = NODE_SLOT_WIDTH + 140;
 const NODE_CELL_HEIGHT =
   PANEL_HEADER_HEIGHT + MAX_VISIBLE_FILES * FILE_ROW_HEIGHT + 140;
-const POSITION_JITTER = 64;
 
 export interface CanvasNodePosition {
   x: number;
@@ -275,7 +276,7 @@ export function buildRepositoryCanvasModel(
       };
       node.fileRows.push(row);
       visualByFile.set(file.path, row.id);
-      if (row.y >= bodyTop && row.y + row.height <= bodyBottom) {
+      if (row.y < bodyBottom && row.y + row.height > bodyTop) {
         visuals.push(row);
       }
     }
@@ -366,8 +367,7 @@ function uniqueFolderLabels(
 
   for (const folder of folders) {
     const parts = partsByFolder.get(folder) ?? [folder];
-    let uniqueLabel =
-      folder === "." ? `${repositoryName} (root)` : parts.join("/");
+    let uniqueLabel = folder === "." ? `${repositoryName} (root)` : folder;
 
     for (let depth = 1; depth <= parts.length; depth += 1) {
       const candidate = parts.slice(0, depth).reverse().join("/");

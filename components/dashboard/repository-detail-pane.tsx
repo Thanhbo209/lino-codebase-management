@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import type {
   KeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -42,6 +42,7 @@ interface RepositoryDetailPaneProps {
   onDetailsWidthChange: (width: number) => void;
   onFileSelect: (path: string) => void;
   onSelectionSelect: (selection: CanvasSelection) => void;
+  onMapHoverActionInteraction: (active: boolean) => void;
   onHover: (selection: CanvasSelection) => void;
 }
 
@@ -58,6 +59,7 @@ export function RepositoryDetailPane({
   onDetailsWidthChange,
   onFileSelect,
   onSelectionSelect,
+  onMapHoverActionInteraction,
   onHover,
 }: RepositoryDetailPaneProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("structure");
@@ -208,33 +210,46 @@ export function RepositoryDetailPane({
       </div>
       <div className="shrink-0 border-b border-border px-4 pt-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">
             Details
           </h2>
-          <button
-            aria-label={
-              isWiderThanDefault
-                ? "Restore details panel width"
-                : "Expand details panel horizontally"
-            }
-            aria-pressed={isWiderThanDefault}
-            className="hidden rounded-sm px-1.5 py-1 text-[10px] text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
-            onClick={() =>
-              onDetailsWidthChange(
+          <div className="flex items-center gap-1">
+            {selection && (
+              <button
+                aria-label="Back to repository overview"
+                className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                onClick={() => onSelectionSelect(null)}
+                type="button"
+              >
+                <ArrowLeft aria-hidden="true" className="size-3.5" />
+                Repository
+              </button>
+            )}
+            <button
+              aria-label={
                 isWiderThanDefault
-                  ? DEFAULT_DETAILS_WIDTH
-                  : EXPANDED_DETAILS_WIDTH,
-              )
-            }
-            title={
-              isWiderThanDefault
-                ? "Restore details panel width"
-                : "Expand details panel"
-            }
-            type="button"
-          >
-            {isWiderThanDefault ? "Restore" : "Expand"}
-          </button>
+                  ? "Restore details panel width"
+                  : "Expand details panel horizontally"
+              }
+              aria-pressed={isWiderThanDefault}
+              className="hidden rounded-sm px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
+              onClick={() =>
+                onDetailsWidthChange(
+                  isWiderThanDefault
+                    ? DEFAULT_DETAILS_WIDTH
+                    : EXPANDED_DETAILS_WIDTH,
+                )
+              }
+              title={
+                isWiderThanDefault
+                  ? "Restore details panel width"
+                  : "Expand details panel"
+              }
+              type="button"
+            >
+              {isWiderThanDefault ? "Restore" : "Expand"}
+            </button>
+          </div>
         </div>
         <div
           aria-label="Detail views"
@@ -245,7 +260,7 @@ export function RepositoryDetailPane({
             <button
               aria-controls="repository-detail-content"
               aria-selected={activeTab === tab}
-              className={`border-b-2 px-1 pb-2 text-xs font-medium capitalize transition-colors ${
+              className={`border-b-2 px-1 pb-2 text-sm font-medium capitalize transition-colors ${
                 activeTab === tab
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -275,12 +290,18 @@ export function RepositoryDetailPane({
         (!selection ||
           selection.type !== mapHoveredSelection.type ||
           selection.path !== mapHoveredSelection.path) && (
-          <div className="shrink-0 border-b border-border px-4 py-2">
-            <p className="text-[9px] uppercase tracking-[0.1em] text-muted-foreground">
+          <div
+            className="shrink-0 border-b border-border px-4 py-2"
+            onPointerEnter={() => onMapHoverActionInteraction(true)}
+            onPointerLeave={() => onMapHoverActionInteraction(false)}
+          >
+            <p className="text-xs uppercase tracking-[0.1em] text-muted-foreground">
               Map hover
             </p>
             <button
-              className="mt-1 block max-w-full truncate text-left font-mono text-[10px] text-primary hover:underline"
+              className="mt-1 block max-w-full truncate text-left font-mono text-xs text-primary hover:underline"
+              onFocus={() => onMapHoverActionInteraction(true)}
+              onBlur={() => onMapHoverActionInteraction(false)}
               onClick={() => onSelectionSelect(mapHoveredSelection)}
               title={mapHoveredSelection.path}
               type="button"
@@ -364,8 +385,8 @@ function RepositoryStructure({
   return (
     <div className="space-y-4 p-3">
       <div className="space-y-1">
-        <h3 className="break-all text-xs font-semibold">{repositoryName}</h3>
-        <p className="text-[11px]">
+        <h3 className="break-all text-sm font-semibold">{repositoryName}</h3>
+        <p className="text-[13px]">
           <span className="text-muted-foreground">Framework</span>{" "}
           <span>{summary.framework.toLowerCase()}</span>
         </p>
@@ -452,11 +473,11 @@ function RepositoryStructure({
       </SummaryListSection>
 
       <section className="border-t border-border pt-3">
-        <h3 className="text-[10px] font-medium">Unidentified by convention</h3>
+        <h3 className="text-xs font-medium">Unidentified by convention</h3>
         <p className="mt-1 text-xs tabular-nums">
           {summary.unidentifiedByConvention}
         </p>
-        <p className="mt-1 text-[9px] leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           No framework adapter applied, so no file was matched to a role.
         </p>
       </section>
@@ -490,7 +511,7 @@ function InsightsPanel({
 
   return (
     <details className="border-t border-border pt-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[10px] font-semibold">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold">
         <span>Insights</span>
         <span className="ml-auto tabular-nums text-muted-foreground">
           {findingCount}
@@ -522,7 +543,7 @@ function InsightsPanel({
                   className="border-l border-border pl-2"
                   key={cycle.join("|")}
                 >
-                  <p className="text-[9px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Cycle {cycleIndex + 1} · {cycle.length} files
                   </p>
                   {cycle.map((path, index) => (
@@ -623,8 +644,8 @@ function InsightHeading({
 }) {
   return (
     <>
-      <h4 className="text-[9px] font-semibold">{title}</h4>
-      <p className="mt-0.5 text-[8px] leading-relaxed text-muted-foreground">
+      <h4 className="text-xs font-semibold">{title}</h4>
+      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
         {description}
       </p>
     </>
@@ -643,10 +664,10 @@ function SummaryListSection({
   return (
     <section>
       <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 text-[10px] font-medium leading-relaxed">
+        <h3 className="min-w-0 text-xs font-medium leading-relaxed">
           {title}
         </h3>
-        <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {count}
         </span>
       </div>
@@ -666,7 +687,7 @@ function MoreFilesButton({
 }) {
   return (
     <button
-      className="mt-1 text-[9px] text-muted-foreground hover:text-foreground"
+      className="mt-1 text-xs text-muted-foreground hover:text-foreground"
       onClick={onClick}
       type="button"
     >
@@ -734,7 +755,7 @@ function FileStructure({
         <div className="flex flex-wrap gap-1.5">
           <button
             aria-pressed={activeWalk === "blast-radius"}
-            className={`rounded-sm border px-2 py-1 text-[9px] transition-colors ${
+            className={`rounded-sm border px-2 py-1 text-xs transition-colors ${
               activeWalk === "blast-radius"
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-border text-foreground hover:bg-accent"
@@ -751,7 +772,7 @@ function FileStructure({
           </button>
           <button
             aria-pressed={activeWalk === "dependency-chain"}
-            className={`rounded-sm border px-2 py-1 text-[9px] transition-colors ${
+            className={`rounded-sm border px-2 py-1 text-xs transition-colors ${
               activeWalk === "dependency-chain"
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-border text-foreground hover:bg-accent"
@@ -769,7 +790,7 @@ function FileStructure({
         </div>
         {activeWalk && (
           <div className="mt-2 border-y border-border py-2">
-            <p className="text-[9px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {activeWalk === "blast-radius"
                 ? "Dependents"
                 : "Dependencies"}{" "}
@@ -942,7 +963,7 @@ function FilePathRow({
             ? path
             : `${path}, ${count} ${countLabel ?? "related files"}`
       }
-      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 py-[3px] text-left font-mono text-[9px] transition-colors ${
+      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 py-1 text-left font-mono text-xs transition-colors ${
         hovered
           ? "bg-primary/15 text-primary"
           : "text-foreground hover:bg-accent/70"
@@ -955,7 +976,7 @@ function FilePathRow({
     >
       <span className="min-w-0 truncate">{path}</span>
       {trailingLabel ? (
-        <span className="shrink-0 text-[8px] tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {trailingLabel}
         </span>
       ) : (
@@ -992,14 +1013,14 @@ function Metric({
 }) {
   return (
     <div className="min-w-0 px-2 py-2 first:pl-0">
-      <dt className="truncate text-[9px] leading-tight text-muted-foreground">
+      <dt className="truncate text-xs leading-tight text-muted-foreground">
         {label}
       </dt>
-      <dd className="mt-1 break-words text-[11px] font-medium tabular-nums">
+      <dd className="mt-1 break-words text-sm font-medium tabular-nums">
         {value}
       </dd>
       {note && (
-        <dd className="mt-0.5 truncate text-[8px] leading-relaxed text-muted-foreground">
+        <dd className="mt-0.5 truncate text-xs leading-relaxed text-muted-foreground">
           {note}
         </dd>
       )}
@@ -1009,7 +1030,7 @@ function Metric({
 
 function SectionHeading({ children }: { children: ReactNode }) {
   return (
-    <h3 className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+    <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
       {children}
     </h3>
   );
@@ -1017,7 +1038,7 @@ function SectionHeading({ children }: { children: ReactNode }) {
 
 function EmptyList({ children }: { children: ReactNode }) {
   return (
-    <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
       {children}
     </p>
   );
