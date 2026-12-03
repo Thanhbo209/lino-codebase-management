@@ -159,10 +159,10 @@ export function AppSidebar({ user }: AppSidebarProps) {
                           href={item.href}
                           aria-label={item.title}
                           aria-current={isActive ? "page" : undefined}
+                          title={item.title}
                         />
                       }
                       isActive={isActive}
-                      tooltip={item.title}
                       className="h-7 rounded-md data-active:bg-primary data-active:text-primary-foreground data-active:hover:bg-primary data-active:hover:text-primary-foreground"
                     >
                       <item.icon aria-hidden="true" />

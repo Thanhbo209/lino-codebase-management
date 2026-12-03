@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
@@ -38,7 +39,19 @@ const PROGRESS_STAGES = new Set<ProgressStage>([
 ]);
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-export default async function RepositoryAnalysisPage({
+export default function RepositoryAnalysisPage({
+  params,
+}: {
+  params: Promise<{ analysisId: string }>;
+}) {
+  return (
+    <Suspense fallback={<AnalysisLoading />}>
+      <RepositoryAnalysisPageContent params={params} />
+    </Suspense>
+  );
+}
+
+async function RepositoryAnalysisPageContent({
   params,
 }: {
   params: Promise<{ analysisId: string }>;
@@ -172,6 +185,19 @@ export default async function RepositoryAnalysisPage({
         initialIsStale={stale}
       />
     </div>
+  );
+}
+
+function AnalysisLoading() {
+  return (
+    <section
+      aria-busy="true"
+      className="mx-auto w-full max-w-3xl p-4 sm:p-8"
+    >
+      <p className="text-sm text-muted-foreground" role="status">
+        Loading repository analysis...
+      </p>
+    </section>
   );
 }
 
