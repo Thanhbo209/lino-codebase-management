@@ -7,7 +7,11 @@ import type {
   PointerEvent as ReactPointerEvent,
   ReactNode,
 } from "react";
-import type { ParsedFile, RepositoryParseResult } from "@/lib/parser/types";
+import type {
+  DetectedRoute,
+  ParsedFile,
+  RepositoryParseResult,
+} from "@/lib/parser/types";
 import type { CanvasFolderNode } from "@/lib/canvas/repository-canvas-model";
 import {
   buildRepositoryDetailModel,
@@ -388,7 +392,7 @@ function RepositoryStructure({
         <h3 className="break-all text-sm font-semibold">{repositoryName}</h3>
         <p className="text-[13px]">
           <span className="text-muted-foreground">Framework</span>{" "}
-          <span>{summary.framework.toLowerCase()}</span>
+          <span>{summary.framework}</span>
         </p>
       </div>
 
@@ -409,6 +413,13 @@ function RepositoryStructure({
           note={summary.routeNote}
         />
       </dl>
+
+      <RoutesTable
+        routes={summary.routes}
+        hoveredPaths={hoveredPaths}
+        onFileSelect={onFileSelect}
+        onHover={onHover}
+      />
 
       <SummaryListSection
         title="Most depended on by files importing it"
@@ -478,7 +489,7 @@ function RepositoryStructure({
           {summary.unidentifiedByConvention}
         </p>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          No framework adapter applied, so no file was matched to a role.
+          Files without a specific convention use the generic Source files role.
         </p>
       </section>
 
@@ -489,6 +500,94 @@ function RepositoryStructure({
         onHover={onHover}
       />
     </div>
+  );
+}
+
+function RoutesTable({
+  routes,
+  hoveredPaths,
+  onFileSelect,
+  onHover,
+}: {
+  routes: readonly DetectedRoute[];
+  hoveredPaths: ReadonlySet<string>;
+  onFileSelect: (path: string) => void;
+  onHover: (selection: CanvasSelection) => void;
+}) {
+  return (
+    <SummaryListSection title="Routes" count={routes.length}>
+      {routes.length > 0 ? (
+        <div className="mt-1 overflow-x-auto">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-border text-muted-foreground">
+                <th className="px-1.5 py-1.5 font-medium" scope="col">
+                  Method
+                </th>
+                <th className="px-1.5 py-1.5 font-medium" scope="col">
+                  Path
+                </th>
+                <th className="px-1.5 py-1.5 font-medium" scope="col">
+                  Handler / file
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {routes.map((route) => {
+                const key = [
+                  route.filePath,
+                  route.method,
+                  route.path,
+                  route.handlerName ?? "",
+                ].join("|");
+                const hovered = hoveredPaths.has(route.filePath);
+                return (
+                  <tr
+                    className={`border-b border-border/70 align-top ${
+                      hovered ? "bg-accent/70" : ""
+                    }`}
+                    key={key}
+                    onPointerEnter={() =>
+                      onHover({ type: "file", path: route.filePath })
+                    }
+                    onPointerLeave={() => onHover(null)}
+                  >
+                    <td className="whitespace-nowrap px-1.5 py-1.5 font-mono">
+                      {route.method}
+                    </td>
+                    <td className="max-w-36 break-all px-1.5 py-1.5 font-mono">
+                      {route.path}
+                    </td>
+                    <td className="min-w-24 px-1.5 py-1.5">
+                      {route.handlerName && (
+                        <span className="block truncate font-mono">
+                          {route.handlerName}
+                        </span>
+                      )}
+                      <button
+                        aria-label={`Select ${route.filePath} on map`}
+                        className="mt-1 block max-w-36 truncate text-left font-mono text-muted-foreground hover:text-primary hover:underline"
+                        onBlur={() => onHover(null)}
+                        onClick={() => onFileSelect(route.filePath)}
+                        onFocus={() =>
+                          onHover({ type: "file", path: route.filePath })
+                        }
+                        title={route.filePath}
+                        type="button"
+                      >
+                        {route.filePath}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyList>No exact route methods and paths were identified.</EmptyList>
+      )}
+    </SummaryListSection>
   );
 }
 

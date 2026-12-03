@@ -164,20 +164,31 @@ export function isRowVisual(visualId: string): boolean {
   return visualId.startsWith("file:");
 }
 
+const CONNECTION_COLOR_PALETTE = [
+  "hsl(204 34% 62%)",
+  "hsl(190 32% 58%)",
+  "hsl(218 30% 67%)",
+  "hsl(176 28% 57%)",
+  "hsl(230 26% 64%)",
+] as const;
+
 export function createConnectionColors(
   connections: readonly CanvasConnection[],
 ): ReadonlyMap<string, string> {
-  const orderedConnections = [...connections].sort((left, right) =>
-    left.id.localeCompare(right.id),
-  );
   return new Map(
-    orderedConnections.map((connection, index) => {
-      const hue = ((index * 137.508) % 360).toFixed(2);
-      const saturation = 68 + (index % 3) * 7;
-      const lightness = 60 + (Math.floor(index / 3) % 2) * 8;
-      return [connection.id, `hsl(${hue} ${saturation}% ${lightness}%)`];
-    }),
+    connections.map((connection) => [
+      connection.id,
+      CONNECTION_COLOR_PALETTE[colorIndex(connection.sourceId)],
+    ]),
   );
+}
+
+function colorIndex(sourceId: string): number {
+  let hash = 0;
+  for (const character of sourceId) {
+    hash = (Math.imul(hash, 31) + character.charCodeAt(0)) >>> 0;
+  }
+  return hash % CONNECTION_COLOR_PALETTE.length;
 }
 
 function rowPanelFor(

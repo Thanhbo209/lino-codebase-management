@@ -92,12 +92,18 @@ export function buildRepositoryInsights(
   const outgoingCounts = new Map(
     graph.paths.map((path) => [path, graph.outgoing.get(path)?.size ?? 0]),
   );
+  const frameworkEntryPoints = new Set(
+    (result.fileRoles ?? [])
+      .filter((role) => role.role !== "Source files")
+      .map((role) => role.filePath),
+  );
 
   return {
     filesNothingImports: result.files
       .filter(
         (file) =>
           incomingCounts.get(file.path) === 0 &&
+          !frameworkEntryPoints.has(file.path) &&
           !isConventionEntryPoint(file.path),
       )
       .map((file) => ({

@@ -1,4 +1,9 @@
-import type { ParsedFile, RepositoryParseResult } from "@/lib/parser/types";
+import { getFrameworkLabel } from "../parser/role-taxonomy";
+import type {
+  DetectedRoute,
+  ParsedFile,
+  RepositoryParseResult,
+} from "@/lib/parser/types";
 
 export interface DependedOnFile {
   path: string;
@@ -21,8 +26,9 @@ export interface RepositoryDetailModel {
   filesSkipped: number;
   importsSeen: number;
   unresolvedImports: number;
-  routesDetected: number | null;
+  routesDetected: number;
   routeNote: string;
+  routes: DetectedRoute[];
   unidentifiedByConvention: number;
   mostDependedOn: DependedOnFile[];
   unimportedFiles: UnimportedFile[];
@@ -32,6 +38,11 @@ export interface RepositoryDetailModel {
 export function buildRepositoryDetailModel(
   result: RepositoryParseResult,
 ): RepositoryDetailModel {
+  const specificallyClassifiedFiles = new Set(
+    (result.fileRoles ?? [])
+      .filter((role) => role.role !== "Source files")
+      .map((role) => role.filePath),
+  );
   const dependencies = new Map<string, Set<string>>();
   const dependents = new Map<string, Set<string>>();
 
@@ -78,21 +89,20 @@ export function buildRepositoryDetailModel(
     );
 
   return {
-    framework:
-      result.adapter === "fallback" ? "None detected" : result.adapter,
+    framework: getFrameworkLabel(result.adapter),
     filesFound: result.summary.filesFound,
     filesSkipped: result.summary.filesSkipped,
     importsSeen: result.summary.importsSeen,
     unresolvedImports: result.coverage.unresolved,
-    routesDetected: null,
+    routesDetected: result.routes?.length ?? 0,
     routeNote:
-      result.adapter === "fallback"
-        ? "No framework adapter"
-        : "Route metadata unavailable",
-    unidentifiedByConvention:
-      result.adapter === "fallback"
-        ? result.summary.filesFound
-        : result.files.filter((file) => file.moduleKind === "unknown").length,
+      result.routes?.length > 0
+        ? "Exact paths and methods extracted"
+        : "No exact routes identified",
+    routes: result.routes ?? [],
+    unidentifiedByConvention: result.files.filter(
+      (file) => !specificallyClassifiedFiles.has(file.path),
+    ).length,
     mostDependedOn,
     unimportedFiles,
     fileRelationships,

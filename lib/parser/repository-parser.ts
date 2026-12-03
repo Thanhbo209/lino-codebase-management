@@ -3,7 +3,8 @@ import { isBuiltin } from "node:module";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import ts from "typescript";
-import { fallbackAdapter, type RepositoryAdapter } from "./adapter";
+import type { RepositoryAdapter } from "./adapter";
+import { detectRepositoryAdapter } from "./adapters";
 import {
   PARSER_FORMAT_VERSION,
   type DependencyEdge,
@@ -87,7 +88,10 @@ export async function parseRepository(
     throw new Error(`Repository root is not a directory: ${resolvedRootPath}`);
   }
 
-  const adapter = options.adapter ?? fallbackAdapter;
+  const detection = options.adapter
+    ? { adapter: options.adapter, issues: [] }
+    : await detectRepositoryAdapter(resolvedRootPath);
+  const adapter = detection.adapter;
   const sourceRoots = adapter.getSourceRoots(resolvedRootPath);
 
   if (sourceRoots.length === 0) {
@@ -107,6 +111,7 @@ export async function parseRepository(
   const files: ParsedFile[] = [];
   const skips: FileSkip[] = [];
   const importCandidates: ImportCandidate[] = [];
+  const sourceFilesByPath = new Map<string, ts.SourceFile>();
 
   for (const candidate of scan.sourceFiles) {
     if (candidate.symlink) {
@@ -143,6 +148,7 @@ export async function parseRepository(
       true,
       scriptKindFor(candidate.absolutePath),
     );
+    sourceFilesByPath.set(candidate.relativePath, sourceFile);
     const parseErrors = ts.transpileModule(text, {
       fileName: /\.d\.(?:ts|mts|cts)$/i.test(candidate.absolutePath)
         ? candidate.absolutePath.replace(/\.d\.(?:ts|mts|cts)$/i, ".ts")
@@ -203,6 +209,34 @@ export async function parseRepository(
   );
 
   addFanCounts(files, edges);
+  const fileRoles = files
+    .flatMap((file) => {
+      const sourceFile = sourceFilesByPath.get(file.path) ?? null;
+      const assignedRoles = adapter.getFileRoles?.(file.path, sourceFile) ?? [];
+      const roles =
+        assignedRoles.length > 0 ? [...new Set(assignedRoles)] : ["Source files"];
+      return roles.map((role) => ({ filePath: file.path, role }));
+    })
+    .sort(
+      (left, right) =>
+        left.filePath.localeCompare(right.filePath) ||
+        left.role.localeCompare(right.role),
+    );
+  const routes = files
+    .flatMap((file) => {
+      const sourceFile = sourceFilesByPath.get(file.path);
+      if (!sourceFile || file.parseStatus !== "parsed") {
+        return [];
+      }
+      return adapter.getRoutes?.(file.path, sourceFile) ?? [];
+    })
+    .sort(
+      (left, right) =>
+        left.path.localeCompare(right.path) ||
+        left.method.localeCompare(right.method) ||
+        left.filePath.localeCompare(right.filePath) ||
+        (left.handlerName ?? "").localeCompare(right.handlerName ?? ""),
+    );
 
   const coverage = countCoverage(imports);
   const reExports = imports.filter((entry) => entry.kind === "re-export");
@@ -233,6 +267,8 @@ export async function parseRepository(
     coverage,
     files: files.sort((left, right) => left.path.localeCompare(right.path)),
     edges,
+    fileRoles,
+    routes,
     imports,
     skips: skips.sort((left, right) => left.path.localeCompare(right.path)),
     excludedDirectories: scan.excludedDirectories.sort((left, right) =>
@@ -241,7 +277,7 @@ export async function parseRepository(
     traversalFailures: scan.traversalFailures.sort((left, right) =>
       left.path.localeCompare(right.path),
     ),
-    configurationIssues: settings.issues,
+    configurationIssues: [...detection.issues, ...settings.issues],
   };
 }
 

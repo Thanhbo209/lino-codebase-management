@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { parseRepository } from "../repository-parser";
 import {
+  parseRepositoryParseResult,
   readRepositoryParseResult,
   writeRepositoryParseResult,
 } from "../result-io";
@@ -42,6 +43,9 @@ test("keeps all source files and records exact folder and file metadata", async 
     );
 
     assert.equal(result.summary.filesFound, 240);
+    assert.equal(result.adapter, "fallback");
+    assert.equal(result.fileRoles.length, 240);
+    assert.ok(result.fileRoles.every((role) => role.role === "Source files"));
     assert.equal(result.summary.filesParsed, 240);
     assert.equal(result.summary.filesSkipped, 0);
     assert.equal(result.summary.distinctFolders, 24);
@@ -119,6 +123,16 @@ test("extracts import kinds, tracks coverage, deduplicates edges, and round-trip
     assert.ok(result.imports.some((entry) => entry.reason === "non-literal-dynamic-import"));
     assert.deepEqual(roundTripped, result);
     assert.deepEqual(readBack, result);
+
+    const legacy = parseRepositoryParseResult({
+      ...result,
+      formatVersion: 1,
+      fileRoles: undefined,
+      routes: undefined,
+    });
+    assert.equal(legacy.formatVersion, 1);
+    assert.deepEqual(legacy.routes, []);
+    assert.ok(legacy.fileRoles.every((role) => role.role === "Source files"));
   });
 });
 
@@ -139,5 +153,259 @@ test("reports a single unresolved import after its target is renamed", async () 
     assert.equal(unresolved.length, 1);
     assert.equal(unresolved[0]?.reason, "relative-module-not-found");
     assert.match(unresolved[0]?.details ?? "", /local resolver found no matching file/);
+  });
+});
+
+test("resolves aliases inherited from an extended TypeScript config", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await mkdir(path.join(root, "src"));
+    await writeFile(
+      path.join(root, "tsconfig.json"),
+      '{"extends":"./tsconfig.base.json"}',
+    );
+    await writeFile(
+      path.join(root, "tsconfig.base.json"),
+      JSON.stringify({
+        compilerOptions: {
+          baseUrl: ".",
+          paths: { "@/*": ["src/*"] },
+        },
+      }),
+    );
+    await writeFile(
+      path.join(root, "index.ts"),
+      'import { value } from "@/value";\nconsole.log(value);\n',
+    );
+    await writeFile(
+      path.join(root, "src", "value.ts"),
+      "export const value = 1;\n",
+    );
+
+    const result = await parseRepository(root);
+
+    assert.ok(
+      result.edges.some(
+        (edge) =>
+          edge.sourceFile === "index.ts" &&
+          edge.targetFile === "src/value.ts",
+      ),
+    );
+    assert.ok(
+      result.imports.some(
+        (entry) =>
+          entry.specifier === "@/value" &&
+          entry.outcome === "resolved-internal",
+      ),
+    );
+  });
+});
+
+test("detects Next.js before other frameworks and extracts exact route conventions", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        dependencies: {
+          next: "16.0.0",
+          react: "19.0.0",
+          "@nestjs/core": "11.0.0",
+        },
+      }),
+    );
+    const pagePath = path.join(root, "app", "(marketing)", "products", "[slug]");
+    const apiPath = path.join(root, "app", "api", "users", "[id]");
+    const privatePagePath = path.join(root, "app", "_private");
+    const pagesApiPath = path.join(root, "pages", "api");
+    await mkdir(pagePath, { recursive: true });
+    await mkdir(apiPath, { recursive: true });
+    await mkdir(privatePagePath, { recursive: true });
+    await mkdir(pagesApiPath, { recursive: true });
+    await writeFile(
+      path.join(pagePath, "page.tsx"),
+      "export default function ProductPage() { return <main />; }\n",
+    );
+    await writeFile(
+      path.join(apiPath, "route.ts"),
+      [
+        "export async function GET() { return Response.json({}); }",
+        "export const POST = async () => Response.json({});",
+        "export function helper() {}",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "app", "actions.ts"),
+      '"use server";\nexport async function saveProduct() {}\n',
+    );
+    await writeFile(path.join(root, "app", "helper.ts"), "export const x = 1;\n");
+    await writeFile(
+      path.join(privatePagePath, "page.tsx"),
+      "export default function PrivatePage() { return <main />; }\n",
+    );
+    await writeFile(
+      path.join(pagesApiPath, "users.ts"),
+      "export default function handler(request: Request) { return request; }\n",
+    );
+
+    const result = await parseRepository(root);
+
+    assert.equal(result.adapter, "Next.js");
+    assert.deepEqual(result.routes, [
+      {
+        filePath: "app/api/users/[id]/route.ts",
+        method: "GET",
+        path: "/api/users/[id]",
+        handlerName: "GET",
+      },
+      {
+        filePath: "app/api/users/[id]/route.ts",
+        method: "POST",
+        path: "/api/users/[id]",
+        handlerName: "POST",
+      },
+      {
+        filePath: "app/(marketing)/products/[slug]/page.tsx",
+        method: "PAGE",
+        path: "/products/[slug]",
+        handlerName: null,
+      },
+    ]);
+    assert.deepEqual(
+      result.fileRoles.filter((role) => role.role !== "Source files"),
+      [
+        { filePath: "app/(marketing)/products/[slug]/page.tsx", role: "Page routes" },
+        { filePath: "app/actions.ts", role: "Server actions" },
+        { filePath: "app/api/users/[id]/route.ts", role: "API endpoints" },
+        { filePath: "pages/api/users.ts", role: "API endpoints" },
+      ],
+    );
+    assert.ok(
+      result.fileRoles.some(
+        (role) =>
+          role.filePath === "app/helper.ts" && role.role === "Source files",
+      ),
+    );
+    assert.ok(
+      result.fileRoles.some(
+        (role) =>
+          role.filePath === "pages/api/users.ts" &&
+          role.role === "API endpoints",
+      ),
+    );
+    assert.ok(
+      result.fileRoles.some(
+        (role) =>
+          role.filePath === "app/_private/page.tsx" &&
+          role.role === "Source files",
+      ),
+    );
+    assert.ok(
+      result.routes.every((route) => route.filePath !== "pages/api/users.ts"),
+    );
+  });
+});
+
+test("detects NestJS and combines literal controller and handler decorators", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({
+        dependencies: { "@nestjs/core": "11.0.0", react: "19.0.0" },
+      }),
+    );
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(
+      path.join(root, "src", "cats.controller.ts"),
+      [
+        'import { Controller as Prefix, Get as Read, Post } from "@nestjs/common";',
+        '@Prefix("api/cats")',
+        "export class CatsController {",
+        '  @Read(":catId") getOne() {}',
+        "  @Post() create() {}",
+        "  @Read(path) unknownPath() {}",
+        "}",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "src", "cats.service.spec.ts"),
+      "export class CatsService {}\n",
+    );
+    await writeFile(
+      path.join(root, "src", "cats.module.ts"),
+      "export class CatsModule {}\n",
+    );
+    await writeFile(
+      path.join(root, "src", "cat.entity.ts"),
+      "export class Cat {}\n",
+    );
+
+    const result = await parseRepository(root);
+
+    assert.equal(result.adapter, "NestJS");
+    assert.deepEqual(result.routes, [
+      {
+        filePath: "src/cats.controller.ts",
+        method: "POST",
+        path: "/api/cats",
+        handlerName: "create",
+      },
+      {
+        filePath: "src/cats.controller.ts",
+        method: "GET",
+        path: "/api/cats/:catId",
+        handlerName: "getOne",
+      },
+    ]);
+    assert.deepEqual(
+      result.fileRoles
+        .filter((role) => role.role !== "Source files")
+        .map((role) => role.role)
+        .sort(),
+      ["Controllers", "Entities", "Modules", "Services"],
+    );
+  });
+});
+
+test("detects React roles and leaves routes empty", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ dependencies: { react: "19.0.0" } }),
+    );
+    await mkdir(path.join(root, "src", "components"), { recursive: true });
+    await mkdir(path.join(root, "src", "hooks"), { recursive: true });
+    await mkdir(path.join(root, "src", "contexts"), { recursive: true });
+    await writeFile(
+      path.join(root, "src", "components", "Widget.tsx"),
+      "export function Widget() { return <div />; }\n",
+    );
+    await writeFile(
+      path.join(root, "src", "hooks", "use-widget.ts"),
+      "export function useWidget() { return 1; }\n",
+    );
+    await writeFile(
+      path.join(root, "src", "contexts", "ThemeContext.ts"),
+      "export const ThemeContext = {};\n",
+    );
+    await writeFile(
+      path.join(root, "src", "helper.ts"),
+      "export const helper = true;\n",
+    );
+
+    const result = await parseRepository(root);
+
+    assert.equal(result.adapter, "React");
+    assert.deepEqual(result.routes, []);
+    assert.deepEqual(
+      result.fileRoles.map(({ filePath, role }) => [
+        filePath,
+        role,
+      ]),
+      [
+        ["src/components/Widget.tsx", "Components"],
+        ["src/contexts/ThemeContext.ts", "Contexts"],
+        ["src/helper.ts", "Source files"],
+        ["src/hooks/use-widget.ts", "Hooks"],
+      ],
+    );
   });
 });

@@ -1,4 +1,5 @@
-export const PARSER_FORMAT_VERSION = 1 as const;
+export const PARSER_FORMAT_VERSION = 2 as const;
+export type ParserFormatVersion = 1 | typeof PARSER_FORMAT_VERSION;
 
 export type ImportKind = "import" | "re-export" | "dynamic-import";
 export type ImportOutcome =
@@ -58,6 +59,18 @@ export interface DependencyEdge {
   specifiers: string[];
 }
 
+export interface FileRole {
+  filePath: string;
+  role: string;
+}
+
+export interface DetectedRoute {
+  filePath: string;
+  method: string;
+  path: string;
+  handlerName: string | null;
+}
+
 export interface RepositoryParseSummary {
   filesFound: number;
   filesParsed: number;
@@ -79,13 +92,15 @@ export interface ImportCoverage {
 }
 
 export interface RepositoryParseResult {
-  formatVersion: typeof PARSER_FORMAT_VERSION;
+  formatVersion: ParserFormatVersion;
   rootPath: string;
   adapter: string;
   summary: RepositoryParseSummary;
   coverage: ImportCoverage;
   files: ParsedFile[];
   edges: DependencyEdge[];
+  fileRoles: FileRole[];
+  routes: DetectedRoute[];
   imports: ImportResolution[];
   skips: FileSkip[];
   excludedDirectories: DirectoryExclusion[];
