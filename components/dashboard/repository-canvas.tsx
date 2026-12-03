@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import Link from "next/link";
 import {
   ChevronDown,
   FileCode2,
@@ -30,9 +31,14 @@ import {
   DEFAULT_DETAILS_WIDTH,
   RepositoryDetailPane,
 } from "@/components/dashboard/repository-detail-pane";
+import { RerunRepositoryAnalysisButton } from "@/components/dashboard/rerun-repository-analysis-button";
 import { countFileTypes } from "@/lib/canvas/repository-detail-model";
 
 interface RepositoryCanvasProps {
+  analysisId?: string;
+  backHref?: string;
+  commitSha?: string | null;
+  coveragePercentage?: number;
   result: RepositoryParseResult;
   repositoryName: string;
 }
@@ -89,6 +95,10 @@ function getFileTypeDotColor(extension: string): string {
 }
 
 export function RepositoryCanvas({
+  analysisId,
+  backHref,
+  commitSha,
+  coveragePercentage,
   result,
   repositoryName,
 }: RepositoryCanvasProps) {
@@ -597,26 +607,54 @@ export function RepositoryCanvas({
         className="flex min-h-0 min-w-0 flex-col overflow-hidden max-lg:min-h-[32rem]"
       >
         <div className="flex min-h-[4.75rem] items-center justify-between gap-4 border-b border-border px-5 py-3">
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-1">
+            {backHref && (
+              <Link
+                className="inline-block text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                href={backHref}
+              >
+                Back to repository details
+              </Link>
+            )}
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-semibold tracking-tight">
                 {repositoryName}
               </h1>
               <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Preview
+                Analyzed
               </span>
             </div>
-            <p className="mt-1 truncate text-xs text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               Repository map · {result.summary.filesFound} files ·{" "}
               {model.nodes.length} folded nodes · threshold{" "}
               {model.foldThreshold}
+              {commitSha && (
+                <>
+                  {" · "}commit {commitSha.slice(0, 7)}
+                </>
+              )}
             </p>
+            {coveragePercentage !== undefined && coveragePercentage < 95 && (
+              <p
+                className="truncate text-xs font-medium text-amber-700 dark:text-amber-300"
+                role="status"
+              >
+                Graph is partial · {coveragePercentage}% of imports are resolved.
+              </p>
+            )}
           </div>
-          <div
-            aria-label="Canvas zoom controls"
-            className="flex shrink-0 items-center gap-1"
-            role="group"
-          >
+          <div className="flex shrink-0 items-center gap-2">
+            {analysisId && (
+              <RerunRepositoryAnalysisButton
+                analysisId={analysisId}
+                compact
+              />
+            )}
+            <div
+              aria-label="Canvas zoom controls"
+              className="flex shrink-0 items-center gap-1"
+              role="group"
+            >
             <button
               aria-label="Zoom out"
               className="inline-flex size-8 items-center justify-center rounded-sm border border-border hover:bg-accent disabled:cursor-not-allowed disabled:opacity-40"
@@ -656,6 +694,7 @@ export function RepositoryCanvas({
               <RotateCcw aria-hidden="true" className="size-3.5" />
               Reset
             </button>
+            </div>
           </div>
         </div>
 

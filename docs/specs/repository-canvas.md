@@ -1,20 +1,22 @@
-# Repository canvas preview
+# Repository canvas
 
-The authenticated route `/dashboard/preview` renders the checked-in
-`data/h3-repository-analysis.json` file produced by the standalone parser. The
-JSON is kept in the parser's versioned output shape; the canvas derives folder
-groups, labels, display metrics, and edge endpoints at runtime.
+The authenticated route `/dashboard/analyses/[analysisId]` reads a validated
+parser result from the analysis record. File and dependency rows are also
+stored in the workspace-scoped `files` and `edges` tables. The canvas derives
+folder groups, labels, display metrics, and edge endpoints from that result;
+there is no checked-in preview dataset.
 
-The preview source is the H3 repository, parsed locally with the fallback
-adapter. The captured output contains 205 files in 17 folders, 580 deduplicated
-dependency edges, and no skipped files.
+The dashboard accepts public GitHub repository URLs. The pipeline records the
+commit SHA, downloads a bounded archive without a GitHub token, parses it with
+the standalone parser, and reports progress through a private, workspace-
+authorized Realtime channel. Failed and stale runs remain visible in the
+dashboard, and reruns are started explicitly from an analysis.
 
 Folder folding begins at a threshold of two files. Each threshold pass starts
 from the parser's original folder/file assignments, processes directory depths
 from deepest to shallowest, and merges undersized groups into their parent. The
-threshold increases only while the result exceeds 24 nodes. The first fitting
-threshold produces 15 nodes for this dataset, or about one node per 14 files;
-each node contains multiple files.
+threshold increases only while the result exceeds 24 nodes, preserving the
+folder hierarchy while keeping the map readable.
 
 When a group opens, its file rows are shown in a scrollable panel capped at six
 visible rows. Edges reconnect to visible file rows as the list scrolls. Folded
@@ -56,3 +58,6 @@ values enlarged for readability.
 Auto-placed nodes preserve an edge gutter for dependency paths. Partially
 visible file rows retain their edges while scrolling; keyboard-operable zoom
 controls and a repository-overview button are available in the interface.
+
+When unresolved imports account for at least five percent of imports, the map
+shows a persistent partial-coverage notice with the resolved percentage.

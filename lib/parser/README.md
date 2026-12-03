@@ -5,6 +5,10 @@ file metadata, dependency edges, import-resolution coverage, and skips. It uses
 the TypeScript compiler API and Node.js only; parsing does not fetch, clone, or
 write to a database.
 
+The dashboard analysis pipeline separately fetches a public GitHub archive,
+passes its source files to this parser, and stores the validated result with the
+analysis record. It does not request or store a GitHub token.
+
 Run it from the repository root:
 
 ```powershell

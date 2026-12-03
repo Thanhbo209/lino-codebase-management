@@ -9,7 +9,8 @@
     "lint": "eslint",
     "parse:repo": "pnpm exec tsc --project lib/parser/tsconfig.json && node .parser-build/cli.js",
     "test:parser": "pnpm exec tsc --project lib/parser/tsconfig.json && node --test .parser-build/tests/parser.test.js",
-    "test:canvas": "pnpm exec tsc --project lib/canvas/tsconfig.json && node --test lib/canvas/repository-canvas-model.test.mjs"
+    "test:canvas": "pnpm exec tsc --project lib/canvas/tsconfig.json && node --test lib/canvas/repository-canvas-model.test.mjs",
+    "test:analysis": "pnpm exec tsc --project lib/analysis/tsconfig.json && node --test .analysis-build/tests/github-repository.test.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -17,6 +18,7 @@
     "@supabase/supabase-js": "^2.119.2",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "fflate": "^0.8.3",
     "lucide-react": "^1.84.0",
     "next": "16.4.6",
     "next-themes": "^0.4.6",
