@@ -158,6 +158,7 @@ export async function parseRepository(
       (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
     ) ?? [];
     const parseStatus = parseErrors.length === 0 ? "parsed" : "skipped";
+    const commonJsExports = collectCommonJsExports(sourceFile);
 
     files.push({
       path: candidate.relativePath,
@@ -169,6 +170,7 @@ export async function parseRepository(
       parseStatus,
       fanIn: 0,
       fanOut: 0,
+      ...(commonJsExports.length > 0 ? { exports: commonJsExports } : {}),
     });
 
     if (parseErrors.length > 0) {
@@ -519,6 +521,8 @@ function collectImports(
           node.arguments.map((item) => item.getText(sourceFile)).join(", "),
         );
       }
+    } else if (isLiteralRequireCall(node)) {
+      add(node, "import", node.arguments[0].text, null);
     }
 
     ts.forEachChild(node, visit);
@@ -526,6 +530,170 @@ function collectImports(
 
   visit(sourceFile);
   return imports;
+}
+
+function isLiteralRequireCall(
+  node: ts.Node,
+): node is ts.CallExpression & { arguments: ts.NodeArray<ts.StringLiteralLike> } {
+  return (
+    ts.isCallExpression(node) &&
+    ts.isIdentifier(node.expression) &&
+    node.expression.text === "require" &&
+    node.arguments.length === 1 &&
+    ts.isStringLiteralLike(node.arguments[0])
+  );
+}
+
+export function collectCommonJsExports(sourceFile: ts.SourceFile): string[] {
+  const names = new Set<string>();
+
+  function visit(node: ts.Node): void {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    ) {
+      collectAssignmentExports(node.left, node.right, names);
+    } else if (ts.isCallExpression(node)) {
+      collectCallExports(node, names);
+    }
+
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sourceFile);
+  return [...names].sort();
+}
+
+function collectAssignmentExports(
+  left: ts.Expression,
+  right: ts.Expression,
+  names: Set<string>,
+): void {
+  const target = unwrapParentheses(left);
+
+  if (isModuleExportsReference(target)) {
+    const value = unwrapExportsAssignmentChain(right);
+    if (ts.isObjectLiteralExpression(value)) {
+      addObjectLiteralExportNames(value, names);
+    }
+    return;
+  }
+
+  const exportedProperty = getExportsPropertyName(target);
+  if (exportedProperty !== null) {
+    names.add(exportedProperty);
+  }
+}
+
+function collectCallExports(node: ts.CallExpression, names: Set<string>): void {
+  if (!ts.isPropertyAccessExpression(node.expression)) {
+    return;
+  }
+  if (
+    !ts.isIdentifier(node.expression.expression) ||
+    node.expression.expression.text !== "Object"
+  ) {
+    return;
+  }
+
+  const method = node.expression.name.text;
+  const firstArg = node.arguments[0];
+  if (!firstArg || !isExportsOrModuleExports(firstArg)) {
+    return;
+  }
+
+  if (method === "assign") {
+    for (const arg of node.arguments.slice(1)) {
+      const unwrapped = unwrapParentheses(arg);
+      if (ts.isObjectLiteralExpression(unwrapped)) {
+        addObjectLiteralExportNames(unwrapped, names);
+      }
+    }
+  } else if (method === "defineProperty") {
+    const propertyName = node.arguments[1];
+    if (propertyName && ts.isStringLiteralLike(propertyName)) {
+      names.add(propertyName.text);
+    }
+  }
+}
+
+function unwrapParentheses(expression: ts.Expression): ts.Expression {
+  let current = expression;
+  while (ts.isParenthesizedExpression(current)) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function unwrapExportsAssignmentChain(expression: ts.Expression): ts.Expression {
+  let current = unwrapParentheses(expression);
+  while (
+    ts.isBinaryExpression(current) &&
+    current.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    isExportsOrModuleExports(current.left)
+  ) {
+    current = unwrapParentheses(current.right);
+  }
+  return current;
+}
+
+function isExportsIdentifier(expression: ts.Expression): boolean {
+  const unwrapped = unwrapParentheses(expression);
+  return ts.isIdentifier(unwrapped) && unwrapped.text === "exports";
+}
+
+function isModuleExportsReference(expression: ts.Expression): boolean {
+  const unwrapped = unwrapParentheses(expression);
+  return (
+    ts.isPropertyAccessExpression(unwrapped) &&
+    ts.isIdentifier(unwrapped.expression) &&
+    unwrapped.expression.text === "module" &&
+    unwrapped.name.text === "exports"
+  );
+}
+
+function isExportsOrModuleExports(expression: ts.Expression): boolean {
+  return isExportsIdentifier(expression) || isModuleExportsReference(expression);
+}
+
+function getExportsPropertyName(expression: ts.Expression): string | null {
+  if (ts.isPropertyAccessExpression(expression)) {
+    if (isExportsOrModuleExports(expression.expression)) {
+      return expression.name.text;
+    }
+    return null;
+  }
+
+  if (
+    ts.isElementAccessExpression(expression) &&
+    isExportsOrModuleExports(expression.expression) &&
+    ts.isStringLiteralLike(expression.argumentExpression)
+  ) {
+    return expression.argumentExpression.text;
+  }
+
+  return null;
+}
+
+function addObjectLiteralExportNames(
+  objectLiteral: ts.ObjectLiteralExpression,
+  names: Set<string>,
+): void {
+  for (const property of objectLiteral.properties) {
+    if (ts.isShorthandPropertyAssignment(property)) {
+      names.add(property.name.text);
+    } else if (
+      (ts.isPropertyAssignment(property) ||
+        ts.isMethodDeclaration(property) ||
+        ts.isGetAccessorDeclaration(property) ||
+        ts.isSetAccessorDeclaration(property)) &&
+      (ts.isIdentifier(property.name) ||
+        ts.isStringLiteralLike(property.name) ||
+        ts.isNumericLiteral(property.name))
+    ) {
+      names.add(property.name.text);
+    }
+  }
 }
 
 function resolveImportCandidate(

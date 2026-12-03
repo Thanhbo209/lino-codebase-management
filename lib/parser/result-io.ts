@@ -238,6 +238,15 @@ function parseFile(value: unknown, label: string): ParsedFile {
     parseStatus,
     fanIn: requireCount(file.fanIn, `${label}.fanIn`),
     fanOut: requireCount(file.fanOut, `${label}.fanOut`),
+    ...(file.exports !== undefined
+      ? {
+          exports: requireArray(
+            file.exports,
+            `${label}.exports`,
+            (item, itemLabel) => requireString(item, itemLabel),
+          ),
+        }
+      : {}),
   };
 }
 
