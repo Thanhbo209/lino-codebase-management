@@ -8,7 +8,6 @@ import {
   FileCode2,
   GitBranch,
   GitFork,
-  Layers3,
   Minus,
   Plus,
   RotateCcw,
@@ -31,6 +30,10 @@ import {
   DEFAULT_DETAILS_WIDTH,
   RepositoryDetailPane,
 } from "@/components/dashboard/repository-detail-pane";
+import {
+  FrameworkIcon,
+  getRoleDotColor,
+} from "@/components/dashboard/framework-visuals";
 import { RerunRepositoryAnalysisButton } from "@/components/dashboard/rerun-repository-analysis-button";
 import { countFileTypes } from "@/lib/canvas/repository-detail-model";
 import {
@@ -543,7 +546,7 @@ export function RepositoryCanvas({
 
   return (
     <div
-      className="grid h-[calc(100svh-4rem)] min-h-[32rem] w-full grid-cols-[13rem_minmax(0,1fr)_var(--repository-detail-width)] bg-background max-xl:grid-cols-[11rem_minmax(0,1fr)_var(--repository-detail-width)] max-lg:h-auto max-lg:min-h-[calc(100svh-4rem)] max-lg:grid-cols-[10rem_minmax(0,1fr)] max-md:grid-cols-1"
+      className="grid h-[calc(100svh-4rem)] min-h-[32rem] w-full grid-cols-[15rem_minmax(0,1fr)_var(--repository-detail-width)] bg-background max-xl:grid-cols-[13rem_minmax(0,1fr)_var(--repository-detail-width)] max-lg:h-auto max-lg:min-h-[calc(100svh-4rem)] max-lg:grid-cols-[11.5rem_minmax(0,1fr)] max-md:grid-cols-1"
       style={
         {
           "--repository-detail-width": `${detailsWidth}px`,
@@ -555,13 +558,10 @@ export function RepositoryCanvas({
         className="overflow-y-auto border-r border-border bg-card/40 p-4 max-md:border-r-0 max-md:border-b"
       >
         <section aria-labelledby="repository-role-categories">
-          <div className="mb-2 flex items-center gap-2">
-            <Layers3
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground"
-            />
+          <div className="mb-2.5 flex items-center gap-2">
+            <FrameworkIcon framework={getFrameworkLabel(result.adapter)} />
             <h2
-              className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+              className="truncate text-sm font-semibold uppercase tracking-[0.1em] text-muted-foreground"
               id="repository-role-categories"
             >
               {getFrameworkLabel(result.adapter)} roles
@@ -573,7 +573,7 @@ export function RepositoryCanvas({
                 selectedCategory?.kind === "role" &&
                 selectedCategory.name === role;
               return (
-                <li className="text-xs" key={role}>
+                <li className="text-sm" key={role}>
                   <button
                     aria-pressed={isSelected}
                     className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left ${
@@ -590,7 +590,16 @@ export function RepositoryCanvas({
                     }
                     type="button"
                   >
-                    <span className="truncate">{role}</span>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="size-2.5 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: getRoleDotColor(role),
+                        }}
+                      />
+                      <span className="truncate">{role}</span>
+                    </span>
                     <span className="shrink-0 tabular-nums">
                       {roleFilePaths.get(role)?.size ?? 0}
                     </span>
@@ -607,7 +616,7 @@ export function RepositoryCanvas({
         >
           <div className="flex items-center justify-between gap-2">
             <h2
-              className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+              className="truncate text-sm font-semibold uppercase tracking-[0.1em] text-muted-foreground"
               id="repository-file-types"
             >
               File types
@@ -620,14 +629,14 @@ export function RepositoryCanvas({
                   ? "Collapse file type counts"
                   : "Expand file type counts"
               }
-              className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              className="inline-flex shrink-0 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
               onClick={() => setFileTypesExpanded((expanded) => !expanded)}
               type="button"
             >
               <span>{fileTypeCounts.length} types</span>
               <ChevronDown
                 aria-hidden="true"
-                className={`size-3 transition-transform ${
+                className={`size-3.5 transition-transform ${
                   fileTypesExpanded ? "rotate-180" : ""
                 }`}
               />
@@ -644,7 +653,7 @@ export function RepositoryCanvas({
                 selectedCategory?.kind === "extension" &&
                 selectedCategory.name === fileType.type;
               return (
-                <li className="text-xs" key={fileType.type}>
+                <li className="text-sm" key={fileType.type}>
                   <button
                     aria-pressed={isSelected}
                     className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left ${
@@ -665,7 +674,7 @@ export function RepositoryCanvas({
                     <span className="flex min-w-0 items-center gap-2">
                       <span
                         aria-hidden="true"
-                        className="size-2 shrink-0 rounded-full"
+                        className="size-2.5 shrink-0 rounded-full"
                         style={{
                           backgroundColor: getFileTypeDotColor(fileType.type),
                         }}
@@ -691,21 +700,21 @@ export function RepositoryCanvas({
           <div className="min-w-0 space-y-1">
             {backHref && (
               <Link
-                className="inline-block text-xs font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="inline-block text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 href={backHref}
               >
                 Back to repository details
               </Link>
             )}
             <div className="flex items-center gap-2">
-              <h1 className="truncate text-sm font-semibold tracking-tight">
+              <h1 className="truncate text-base font-semibold tracking-tight">
                 {repositoryName}
               </h1>
-              <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+              <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 Analyzed
               </span>
             </div>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="truncate text-sm text-muted-foreground">
               Repository map · {result.summary.filesFound} files ·{" "}
               {model.nodes.length} folded nodes · threshold{" "}
               {model.foldThreshold}
@@ -718,7 +727,7 @@ export function RepositoryCanvas({
             {(coverageIsPartial ??
               (coveragePercentage !== undefined && coveragePercentage < 95)) && (
               <p
-                className="truncate text-xs font-medium text-amber-700 dark:text-amber-300"
+                className="truncate text-sm font-medium text-amber-700 dark:text-amber-300"
                 role="status"
               >
                 Graph is partial · {coveragePercentage}% of imports are resolved.
@@ -763,7 +772,7 @@ export function RepositoryCanvas({
             </button>
             <button
               aria-label="Reset zoom"
-              className="inline-flex h-8 items-center gap-1 rounded-sm border border-border px-2 text-xs hover:bg-accent"
+              className="inline-flex h-8 items-center gap-1 rounded-sm border border-border px-2.5 text-sm hover:bg-accent"
               disabled={zoom === 1}
               onClick={() => {
                 const viewport = viewportRef.current;
@@ -1067,24 +1076,24 @@ function FolderCard({
               aria-hidden="true"
               className="repository-canvas__node-icon size-3.5 shrink-0"
             />
-            <span className="repository-canvas__node-label truncate text-sm font-semibold tracking-tight">
+            <span className="repository-canvas__node-label truncate text-base font-semibold tracking-tight">
               {node.label}
             </span>
           </div>
-          <div className="repository-canvas__node-meta mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+          <div className="repository-canvas__node-meta mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
             <span>{node.files.length} files</span>
             {node.expanded && categoryFilePaths !== null && (
               <span>{categoryMatchedCount} matched</span>
             )}
             <span className="inline-flex items-center gap-1">
-              <GitFork aria-hidden="true" className="size-3" />
+              <GitFork aria-hidden="true" className="size-3.5" />
               {node.fanIn} in
             </span>
             <span>{node.fanOut} out</span>
           </div>
         </div>
         {node.expanded && (
-          <span className="repository-canvas__node-close shrink-0 rounded-md border px-1.5 py-1 text-xs">
+          <span className="repository-canvas__node-close shrink-0 rounded-md border px-2 py-1 text-xs">
             Close
           </span>
         )}
@@ -1131,10 +1140,10 @@ function FolderCard({
                   aria-hidden="true"
                   className="repository-canvas__file-icon size-3.5 shrink-0"
                 />
-                <span className="repository-canvas__file-name min-w-0 flex-1 truncate font-mono text-xs">
+                <span className="repository-canvas__file-name min-w-0 flex-1 truncate font-mono text-sm">
                   {file.path.split("/").at(-1)}
                 </span>
-                <span className="repository-canvas__file-fanin shrink-0 text-xs tabular-nums">
+                <span className="repository-canvas__file-fanin shrink-0 text-sm tabular-nums">
                   {file.fanIn}
                 </span>
               </button>

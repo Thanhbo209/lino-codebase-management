@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fallbackAdapter, type RepositoryAdapter } from "../adapter";
+import { expressAdapter } from "./express-adapter";
 import { nestAdapter } from "./nest-adapter";
 import { nextAdapter } from "./next-adapter";
 import { reactAdapter } from "./react-adapter";
@@ -14,6 +15,7 @@ const DETECTION_ORDER = [
   nextAdapter,
   nestAdapter,
   reactAdapter,
+  expressAdapter,
 ] as const;
 
 export async function detectRepositoryAdapter(

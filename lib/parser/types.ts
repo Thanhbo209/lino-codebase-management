@@ -20,6 +20,7 @@ export interface ParsedFile {
   parseStatus: FileParseStatus;
   fanIn: number;
   fanOut: number;
+  exports?: string[];
 }
 
 export interface FileSkip {

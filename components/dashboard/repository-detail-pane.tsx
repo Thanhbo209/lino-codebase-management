@@ -27,12 +27,16 @@ import type {
   RepositoryInsights,
 } from "@/lib/canvas/repository-graph-analysis";
 import type { CanvasSelection } from "@/lib/canvas/repository-canvas-geometry";
+import {
+  FrameworkIcon,
+  getRouteMethodBadgeClasses,
+} from "@/components/dashboard/framework-visuals";
 
 type DetailTab = "structure" | "explanation";
 
-export const MIN_DETAILS_WIDTH = 224;
-export const DEFAULT_DETAILS_WIDTH = 240;
-export const EXPANDED_DETAILS_WIDTH = 420;
+export const MIN_DETAILS_WIDTH = 240;
+export const DEFAULT_DETAILS_WIDTH = 280;
+export const EXPANDED_DETAILS_WIDTH = 440;
 export const MAX_DETAILS_WIDTH = 560;
 
 interface RepositoryDetailPaneProps {
@@ -214,18 +218,18 @@ export function RepositoryDetailPane({
       </div>
       <div className="shrink-0 border-b border-border px-4 pt-5">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          <h2 className="text-base font-semibold uppercase tracking-[0.12em] text-muted-foreground">
             Details
           </h2>
           <div className="flex items-center gap-1">
             {selection && (
               <button
                 aria-label="Back to repository overview"
-                className="inline-flex items-center gap-1 rounded-sm px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                className="inline-flex items-center gap-1 rounded-sm px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={() => onSelectionSelect(null)}
                 type="button"
               >
-                <ArrowLeft aria-hidden="true" className="size-3.5" />
+                <ArrowLeft aria-hidden="true" className="size-4" />
                 Repository
               </button>
             )}
@@ -236,7 +240,7 @@ export function RepositoryDetailPane({
                   : "Expand details panel horizontally"
               }
               aria-pressed={isWiderThanDefault}
-              className="hidden rounded-sm px-1.5 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
+              className="hidden rounded-sm px-2 py-1 text-sm text-muted-foreground hover:bg-accent hover:text-foreground lg:inline-flex"
               onClick={() =>
                 onDetailsWidthChange(
                   isWiderThanDefault
@@ -299,11 +303,11 @@ export function RepositoryDetailPane({
             onPointerEnter={() => onMapHoverActionInteraction(true)}
             onPointerLeave={() => onMapHoverActionInteraction(false)}
           >
-            <p className="text-xs uppercase tracking-[0.1em] text-muted-foreground">
+            <p className="text-sm uppercase tracking-[0.1em] text-muted-foreground">
               Map hover
             </p>
             <button
-              className="mt-1 block max-w-full truncate text-left font-mono text-xs text-primary hover:underline"
+              className="mt-1 block max-w-full truncate text-left font-mono text-sm text-primary hover:underline"
               onFocus={() => onMapHoverActionInteraction(true)}
               onBlur={() => onMapHoverActionInteraction(false)}
               onClick={() => onSelectionSelect(mapHoveredSelection)}
@@ -325,8 +329,8 @@ export function RepositoryDetailPane({
       >
         {activeTab === "explanation" ? (
           <div className="p-4">
-            <p className="text-sm font-medium">No explanation yet</p>
-            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            <p className="text-base font-medium">No explanation yet</p>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               Explanations will appear here when that feature is available.
             </p>
           </div>
@@ -388,12 +392,18 @@ function RepositoryStructure({
 
   return (
     <div className="space-y-4 p-3">
-      <div className="space-y-1">
-        <h3 className="break-all text-sm font-semibold">{repositoryName}</h3>
-        <p className="text-[13px]">
-          <span className="text-muted-foreground">Framework</span>{" "}
-          <span>{summary.framework}</span>
-        </p>
+      <div className="space-y-1.5">
+        <h3 className="break-all text-base font-semibold">{repositoryName}</h3>
+        <div className="flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Framework</span>
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 py-0.5 text-sm font-medium text-foreground">
+            <FrameworkIcon
+              className="size-4 shrink-0"
+              framework={summary.framework}
+            />
+            <span>{summary.framework}</span>
+          </span>
+        </div>
       </div>
 
       <dl className="grid grid-cols-3 divide-x border-y border-border">
@@ -484,11 +494,11 @@ function RepositoryStructure({
       </SummaryListSection>
 
       <section className="border-t border-border pt-3">
-        <h3 className="text-xs font-medium">Unidentified by convention</h3>
-        <p className="mt-1 text-xs tabular-nums">
+        <h3 className="text-sm font-medium">Unidentified by convention</h3>
+        <p className="mt-1 text-sm tabular-nums">
           {summary.unidentifiedByConvention}
         </p>
-        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           Files without a specific convention use the generic Source files role.
         </p>
       </section>
@@ -518,7 +528,7 @@ function RoutesTable({
     <SummaryListSection title="Routes" count={routes.length}>
       {routes.length > 0 ? (
         <div className="mt-1 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border text-muted-foreground">
                 <th className="px-1.5 py-1.5 font-medium" scope="col">
@@ -553,7 +563,11 @@ function RoutesTable({
                     onPointerLeave={() => onHover(null)}
                   >
                     <td className="whitespace-nowrap px-1.5 py-1.5 font-mono">
-                      {route.method}
+                      <span
+                        className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide ${getRouteMethodBadgeClasses(route.method)}`}
+                      >
+                        {route.method}
+                      </span>
                     </td>
                     <td className="max-w-36 break-all px-1.5 py-1.5 font-mono">
                       {route.path}
@@ -610,7 +624,7 @@ function InsightsPanel({
 
   return (
     <details className="border-t border-border pt-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold">
         <span>Insights</span>
         <span className="ml-auto tabular-nums text-muted-foreground">
           {findingCount}
@@ -642,7 +656,7 @@ function InsightsPanel({
                   className="border-l border-border pl-2"
                   key={cycle.join("|")}
                 >
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     Cycle {cycleIndex + 1} · {cycle.length} files
                   </p>
                   {cycle.map((path, index) => (
@@ -743,8 +757,8 @@ function InsightHeading({
 }) {
   return (
     <>
-      <h4 className="text-xs font-semibold">{title}</h4>
-      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+      <h4 className="text-sm font-semibold">{title}</h4>
+      <p className="mt-0.5 text-sm leading-relaxed text-muted-foreground">
         {description}
       </p>
     </>
@@ -763,10 +777,10 @@ function SummaryListSection({
   return (
     <section>
       <div className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 text-xs font-medium leading-relaxed">
+        <h3 className="min-w-0 text-sm font-medium leading-relaxed">
           {title}
         </h3>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
           {count}
         </span>
       </div>
@@ -786,7 +800,7 @@ function MoreFilesButton({
 }) {
   return (
     <button
-      className="mt-1 text-xs text-muted-foreground hover:text-foreground"
+      className="mt-1 text-sm text-muted-foreground hover:text-foreground"
       onClick={onClick}
       type="button"
     >
@@ -854,7 +868,7 @@ function FileStructure({
         <div className="flex flex-wrap gap-1.5">
           <button
             aria-pressed={activeWalk === "blast-radius"}
-            className={`rounded-sm border px-2 py-1 text-xs transition-colors ${
+            className={`rounded-sm border px-2.5 py-1 text-sm transition-colors ${
               activeWalk === "blast-radius"
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-border text-foreground hover:bg-accent"
@@ -871,7 +885,7 @@ function FileStructure({
           </button>
           <button
             aria-pressed={activeWalk === "dependency-chain"}
-            className={`rounded-sm border px-2 py-1 text-xs transition-colors ${
+            className={`rounded-sm border px-2.5 py-1 text-sm transition-colors ${
               activeWalk === "dependency-chain"
                 ? "border-primary bg-primary/10 text-primary"
                 : "border-border text-foreground hover:bg-accent"
@@ -889,7 +903,7 @@ function FileStructure({
         </div>
         {activeWalk && (
           <div className="mt-2 border-y border-border py-2">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {activeWalk === "blast-radius"
                 ? "Dependents"
                 : "Dependencies"}{" "}
@@ -952,10 +966,10 @@ function FolderStructure({
     <div className="space-y-5 p-4">
       <section>
         <SectionHeading>Folder</SectionHeading>
-        <h3 className="mt-2 break-all text-sm font-semibold">
+        <h3 className="mt-2 break-all text-base font-semibold">
           {folder.path === "." ? "Repository root" : folder.path}
         </h3>
-        <p className="mt-1 text-xs text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           {folder.files.length} files
         </p>
       </section>
@@ -965,7 +979,7 @@ function FolderStructure({
         <div className="mt-2 space-y-1">
           {fileTypes.map((entry) => (
             <div
-              className="flex items-center justify-between gap-2 text-xs"
+              className="flex items-center justify-between gap-2 text-sm"
               key={entry.type}
             >
               <span className="truncate font-mono">{entry.type}</span>
@@ -1062,7 +1076,7 @@ function FilePathRow({
             ? path
             : `${path}, ${count} ${countLabel ?? "related files"}`
       }
-      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 py-1 text-left font-mono text-xs transition-colors ${
+      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-sm px-1 py-1 text-left font-mono text-sm transition-colors ${
         hovered
           ? "bg-primary/15 text-primary"
           : "text-foreground hover:bg-accent/70"
@@ -1075,7 +1089,7 @@ function FilePathRow({
     >
       <span className="min-w-0 truncate">{path}</span>
       {trailingLabel ? (
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+        <span className="shrink-0 text-sm tabular-nums text-muted-foreground">
           {trailingLabel}
         </span>
       ) : (
@@ -1112,14 +1126,14 @@ function Metric({
 }) {
   return (
     <div className="min-w-0 px-2 py-2 first:pl-0">
-      <dt className="truncate text-xs leading-tight text-muted-foreground">
+      <dt className="truncate text-sm leading-tight text-muted-foreground">
         {label}
       </dt>
-      <dd className="mt-1 break-words text-sm font-medium tabular-nums">
+      <dd className="mt-1 break-words text-base font-medium tabular-nums">
         {value}
       </dd>
       {note && (
-        <dd className="mt-0.5 truncate text-xs leading-relaxed text-muted-foreground">
+        <dd className="mt-0.5 truncate text-sm leading-relaxed text-muted-foreground">
           {note}
         </dd>
       )}
@@ -1129,7 +1143,7 @@ function Metric({
 
 function SectionHeading({ children }: { children: ReactNode }) {
   return (
-    <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-muted-foreground">
+    <h3 className="text-sm font-semibold uppercase tracking-[0.1em] text-muted-foreground">
       {children}
     </h3>
   );
@@ -1137,7 +1151,7 @@ function SectionHeading({ children }: { children: ReactNode }) {
 
 function EmptyList({ children }: { children: ReactNode }) {
   return (
-    <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+    <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
       {children}
     </p>
   );

@@ -3,6 +3,7 @@ const FRAMEWORK_LABELS: Readonly<Record<string, string>> = {
   "Next.js": "Next.js",
   NestJS: "NestJS",
   React: "React",
+  Express: "Express",
 };
 
 const FRAMEWORK_ROLE_CATEGORIES: Readonly<
@@ -17,6 +18,14 @@ const FRAMEWORK_ROLE_CATEGORIES: Readonly<
   ],
   NestJS: ["Controllers", "Services", "Modules", "Entities", "Source files"],
   React: ["Components", "Hooks", "Contexts", "Providers", "Source files"],
+  Express: [
+    "Routes",
+    "Controllers",
+    "Middleware",
+    "Models",
+    "Services",
+    "Source files",
+  ],
 };
 
 export function getFrameworkLabel(adapter: string): string {

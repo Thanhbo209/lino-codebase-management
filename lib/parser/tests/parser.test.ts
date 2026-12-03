@@ -4,6 +4,10 @@ import { mkdtemp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import {
+  getFrameworkLabel,
+  getFrameworkRoleCategories,
+} from "../role-taxonomy";
 import { parseRepository } from "../repository-parser";
 import {
   parseRepositoryParseResult,
@@ -405,6 +409,182 @@ test("detects React roles and leaves routes empty", async () => {
         ["src/contexts/ThemeContext.ts", "Contexts"],
         ["src/helper.ts", "Source files"],
         ["src/hooks/use-widget.ts", "Hooks"],
+      ],
+    );
+  });
+});
+
+test("detects Express roles for singular and plural folders, resolves require(), and reads CommonJS exports", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await writeFile(
+      path.join(root, "package.json"),
+      JSON.stringify({ dependencies: { express: "4.19.2" } }),
+    );
+    await mkdir(path.join(root, "routes"), { recursive: true });
+    await mkdir(path.join(root, "controller"), { recursive: true });
+    await mkdir(path.join(root, "middlewares"), { recursive: true });
+    await mkdir(path.join(root, "model"), { recursive: true });
+    await mkdir(path.join(root, "services"), { recursive: true });
+    await mkdir(path.join(root, "utils"), { recursive: true });
+
+    await writeFile(
+      path.join(root, "app.js"),
+      [
+        'const path = require("node:path");',
+        'const express = require("express");',
+        'const usersRouter = require("./routes/users");',
+        'const { auth } = require("./middlewares/auth");',
+        'const missing = require("./does-not-exist");',
+        "const app = express();",
+        "app.use(auth);",
+        'app.use("/users", usersRouter);',
+        "module.exports = app;",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "routes", "users.js"),
+      [
+        'const express = require("express");',
+        'const controller = require("../controller/users");',
+        "const router = express.Router();",
+        'router.get("/", controller.listUsers);',
+        "module.exports = router;",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "controller", "users.js"),
+      [
+        'const userService = require("../services/users");',
+        "exports.listUsers = (req, res) => res.json(userService.findAll());",
+        "module.exports.getUser = (req, res) => res.json({});",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "services", "users.js"),
+      [
+        'const User = require("../model/user");',
+        "function findAll() { return User.all(); }",
+        "module.exports = { findAll };",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "model", "user.js"),
+      [
+        "function all() { return []; }",
+        "Object.assign(module.exports, { all });",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "middlewares", "auth.js"),
+      [
+        "function auth(req, res, next) { next(); }",
+        'Object.defineProperty(exports, "auth", { value: auth });',
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "utils", "hash.js"),
+      "module.exports.hash = (v) => v;\n",
+    );
+
+    const result = await parseRepository(root);
+    const serializedPath = path.join(root, "express-result.json");
+    const roundTripped = await writeRepositoryParseResult(serializedPath, result);
+
+    assert.equal(result.adapter, "Express");
+    assert.equal(getFrameworkLabel(result.adapter), "Express");
+    assert.deepEqual(getFrameworkRoleCategories(result.adapter), [
+      "Routes",
+      "Controllers",
+      "Middleware",
+      "Models",
+      "Services",
+      "Source files",
+    ]);
+    assert.deepEqual(result.routes, []);
+
+    assert.deepEqual(
+      result.fileRoles.map(({ filePath, role }) => [filePath, role]),
+      [
+        ["app.js", "Source files"],
+        ["controller/users.js", "Controllers"],
+        ["middlewares/auth.js", "Middleware"],
+        ["model/user.js", "Models"],
+        ["routes/users.js", "Routes"],
+        ["services/users.js", "Services"],
+        ["utils/hash.js", "Source files"],
+      ],
+    );
+
+    assert.equal(result.summary.importsSeen, 9);
+    assert.equal(result.coverage.resolvedInternal, 5);
+    assert.equal(result.coverage.external, 1);
+    assert.equal(result.coverage.unresolved, 3);
+    assert.equal(result.summary.edgeCount, 5);
+    assert.deepEqual(
+      result.edges.map((edge) => [edge.sourceFile, edge.targetFile]),
+      [
+        ["app.js", "middlewares/auth.js"],
+        ["app.js", "routes/users.js"],
+        ["controller/users.js", "services/users.js"],
+        ["routes/users.js", "controller/users.js"],
+        ["services/users.js", "model/user.js"],
+      ],
+    );
+
+    const byPath = new Map(result.files.map((file) => [file.path, file]));
+    assert.deepEqual(byPath.get("controller/users.js")?.exports, [
+      "getUser",
+      "listUsers",
+    ]);
+    assert.deepEqual(byPath.get("services/users.js")?.exports, ["findAll"]);
+    assert.deepEqual(byPath.get("model/user.js")?.exports, ["all"]);
+    assert.deepEqual(byPath.get("middlewares/auth.js")?.exports, ["auth"]);
+    assert.deepEqual(byPath.get("utils/hash.js")?.exports, ["hash"]);
+    assert.equal(byPath.get("app.js")?.exports, undefined);
+
+    assert.deepEqual(roundTripped, result);
+  });
+});
+
+test("reports mixed import and require calls without duplicate edges", async () => {
+  await withTemporaryDirectory(async (root) => {
+    await writeFile(
+      path.join(root, "entry.mjs"),
+      [
+        'import { a } from "./shared.js";',
+        'const shared = require("./shared.js");',
+        'const onlyCjs = require("./cjs-only.js");',
+        "const dynamicName = './shared.js';",
+        "const ignored = require(dynamicName);",
+        "console.log(a, shared, onlyCjs, ignored);",
+        "",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(root, "shared.js"),
+      "module.exports = { a: 1 };\n",
+    );
+    await writeFile(
+      path.join(root, "cjs-only.js"),
+      "exports.b = 2;\n",
+    );
+
+    const result = await parseRepository(root);
+
+    assert.equal(result.summary.importsSeen, 3);
+    assert.equal(result.coverage.resolvedInternal, 3);
+    assert.equal(result.edges.length, 2);
+    assert.deepEqual(
+      result.edges.map((edge) => [edge.sourceFile, edge.targetFile, edge.kind]),
+      [
+        ["entry.mjs", "cjs-only.js", "import"],
+        ["entry.mjs", "shared.js", "import"],
       ],
     );
   });
