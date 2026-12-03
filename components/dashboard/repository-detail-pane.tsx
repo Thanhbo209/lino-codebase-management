@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronDown, Sparkles } from "lucide-react";
 import type {
   KeyboardEvent,
   PointerEvent as ReactPointerEvent,
@@ -31,6 +31,13 @@ import {
   FrameworkIcon,
   getRouteMethodBadgeClasses,
 } from "@/components/dashboard/framework-visuals";
+import { ExplanationRenderer } from "@/components/dashboard/explanation-renderer";
+import { RerunRepositoryAnalysisButton } from "@/components/dashboard/rerun-repository-analysis-button";
+import {
+  classifyFileRoleAction,
+  explainRepositoryTargetAction,
+} from "@/lib/ai/actions";
+import type { AllowedAiRole, ExplanationResult } from "@/lib/ai/explain";
 
 type DetailTab = "structure" | "explanation";
 
@@ -40,6 +47,7 @@ export const EXPANDED_DETAILS_WIDTH = 440;
 export const MAX_DETAILS_WIDTH = 560;
 
 interface RepositoryDetailPaneProps {
+  analysisId?: string;
   repositoryName: string;
   result: RepositoryParseResult;
   folders: readonly CanvasFolderNode[];
@@ -47,16 +55,22 @@ interface RepositoryDetailPaneProps {
   selection: CanvasSelection;
   hoveredSelection: CanvasSelection;
   mapHoveredSelection: CanvasSelection;
+  explanationsByTarget?: ReadonlyMap<string, ExplanationResult>;
+  aiRolesByPath?: ReadonlyMap<string, AllowedAiRole>;
   onDetailsWidthChange: (width: number) => void;
   onFileSelect: (path: string) => void;
+  onFolderSelect?: (path: string) => void;
   onSelectionSelect: (selection: CanvasSelection) => void;
   onMapHoverActionInteraction: (active: boolean) => void;
   onHover: (selection: CanvasSelection) => void;
+  onExplanationLoaded?: (key: string, explanation: ExplanationResult) => void;
+  onAiRoleAssigned?: (filePath: string, role: AllowedAiRole) => void;
 }
 
 const DETAIL_TABS: readonly DetailTab[] = ["structure", "explanation"];
 
 export function RepositoryDetailPane({
+  analysisId,
   repositoryName,
   result,
   folders,
@@ -64,11 +78,16 @@ export function RepositoryDetailPane({
   selection,
   hoveredSelection,
   mapHoveredSelection,
+  explanationsByTarget,
+  aiRolesByPath,
   onDetailsWidthChange,
   onFileSelect,
+  onFolderSelect,
   onSelectionSelect,
   onMapHoverActionInteraction,
   onHover,
+  onExplanationLoaded,
+  onAiRoleAssigned,
 }: RepositoryDetailPaneProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>("structure");
   const tabRefs = useRef(new Map<DetailTab, HTMLButtonElement>());
@@ -89,6 +108,21 @@ export function RepositoryDetailPane({
     () => new Map(result.files.map((file) => [file.path, file] as const)),
     [result.files],
   );
+  const knownFilePaths = useMemo(
+    () => new Set(result.files.map((file) => file.path)),
+    [result.files],
+  );
+  const knownFolderPaths = useMemo(
+    () => new Set(folders.map((folder) => folder.path)),
+    [folders],
+  );
+  const fileRolesByPath = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of result.fileRoles) {
+      map.set(entry.filePath, entry.role);
+    }
+    return map;
+  }, [result.fileRoles]);
   const hoveredPaths = useMemo(() => {
     if (!hoveredSelection) {
       return new Set<string>();
@@ -328,19 +362,31 @@ export function RepositoryDetailPane({
         tabIndex={0}
       >
         {activeTab === "explanation" ? (
-          <div className="p-4">
-            <p className="text-base font-medium">No explanation yet</p>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Explanations will appear here when that feature is available.
-            </p>
-          </div>
+          <ExplanationPanel
+            aiRolesByPath={aiRolesByPath}
+            analysisId={analysisId}
+            explanationsByTarget={explanationsByTarget}
+            file={file ?? null}
+            fileRolesByPath={fileRolesByPath}
+            folder={folder ?? null}
+            knownFilePaths={knownFilePaths}
+            knownFolderPaths={knownFolderPaths}
+            onAiRoleAssigned={onAiRoleAssigned}
+            onExplanationLoaded={onExplanationLoaded}
+            onFileSelect={onFileSelect}
+            onFolderSelect={onFolderSelect}
+          />
         ) : file ? (
           <FileStructure
+            aiRole={aiRolesByPath?.get(file.path) ?? null}
+            analysisId={analysisId}
             edges={result.edges}
             file={file}
+            fileRole={fileRolesByPath.get(file.path) ?? "Source files"}
             dependencies={fileRelationships?.dependencies ?? []}
             dependents={fileRelationships?.dependents ?? []}
             hoveredPaths={hoveredPaths}
+            onAiRoleAssigned={onAiRoleAssigned}
             onFileSelect={onFileSelect}
             onHover={onHover}
           />
@@ -809,23 +855,228 @@ function MoreFilesButton({
   );
 }
 
-function FileStructure({
+function ExplanationPanel({
+  analysisId,
   file,
+  folder,
+  fileRolesByPath,
+  aiRolesByPath,
+  explanationsByTarget,
+  knownFilePaths,
+  knownFolderPaths,
+  onExplanationLoaded,
+  onAiRoleAssigned,
+  onFileSelect,
+  onFolderSelect,
+}: {
+  analysisId?: string;
+  file: ParsedFile | null;
+  folder: CanvasFolderNode | null;
+  fileRolesByPath: ReadonlyMap<string, string>;
+  aiRolesByPath?: ReadonlyMap<string, AllowedAiRole>;
+  explanationsByTarget?: ReadonlyMap<string, ExplanationResult>;
+  knownFilePaths: ReadonlySet<string>;
+  knownFolderPaths: ReadonlySet<string>;
+  onExplanationLoaded?: (key: string, explanation: ExplanationResult) => void;
+  onAiRoleAssigned?: (filePath: string, role: AllowedAiRole) => void;
+  onFileSelect: (path: string) => void;
+  onFolderSelect?: (path: string) => void;
+}) {
+  const [loadingKey, setLoadingKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const target = file
+    ? { type: "file" as const, path: file.path }
+    : folder
+      ? { type: "folder" as const, path: folder.path }
+      : null;
+  const targetKey = target ? `${target.type}:${target.path}` : null;
+  const existing = targetKey ? explanationsByTarget?.get(targetKey) : undefined;
+  const isLoading = targetKey !== null && loadingKey === targetKey;
+
+  async function handleExplain() {
+    if (!analysisId || !target || !targetKey || isLoading) {
+      return;
+    }
+
+    setError(null);
+    setLoadingKey(targetKey);
+    try {
+      const response = await explainRepositoryTargetAction({
+        analysisId,
+        targetType: target.type,
+        targetPath: target.path,
+      });
+
+      if (!response.ok) {
+        setError(response.error);
+        return;
+      }
+
+      onExplanationLoaded?.(targetKey, response.data);
+      if (response.data.assignedRole && target.type === "file") {
+        onAiRoleAssigned?.(target.path, response.data.assignedRole);
+      }
+    } catch (explainError) {
+      setError(
+        explainError instanceof Error
+          ? explainError.message
+          : "Unable to generate explanation.",
+      );
+    } finally {
+      setLoadingKey((current) => (current === targetKey ? null : current));
+    }
+  }
+
+  const adapterRole = file
+    ? fileRolesByPath.get(file.path) ?? "Source files"
+    : null;
+  const aiRole = file
+    ? existing?.assignedRole ?? aiRolesByPath?.get(file.path) ?? null
+    : null;
+
+  return (
+    <div className="space-y-4 p-4">
+      {!target ? (
+        <div className="space-y-2">
+          <p className="text-base font-medium">Select a file or folder</p>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            Click a file or folded folder on the map, then click Explain to
+            describe its role and real neighbours.
+          </p>
+        </div>
+      ) : (
+        <>
+          <div className="space-y-1.5">
+            <SectionHeading>
+              {target.type === "file" ? "File explanation" : "Folder explanation"}
+            </SectionHeading>
+            <p className="break-all font-mono text-sm font-medium text-foreground">
+              {target.path === "." ? "Repository root" : target.path}
+            </p>
+            {file && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <span className="rounded border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground">
+                  {adapterRole}
+                </span>
+                {aiRole && (
+                  <span className="rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs font-medium capitalize text-primary">
+                    AI role: {aiRole}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!existing && (
+            <button
+              className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!analysisId || isLoading}
+              onClick={handleExplain}
+              type="button"
+            >
+              {isLoading
+                ? "Explaining..."
+                : target.type === "file"
+                  ? "Explain file"
+                  : "Explain folder"}
+            </button>
+          )}
+
+          {error && (
+            <div
+              className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+              role="alert"
+            >
+              {error}
+            </div>
+          )}
+
+          {existing && (
+            <div className="space-y-3">
+              {existing.staleness.stale && (
+                <div
+                  className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900 dark:text-amber-200"
+                  role="status"
+                >
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle
+                      aria-hidden="true"
+                      className="mt-0.5 size-4 shrink-0"
+                    />
+                    <p className="leading-relaxed">
+                      <strong className="font-semibold">
+                        Explanation may be stale.
+                      </strong>{" "}
+                      {existing.staleness.reason ??
+                        "The repository has changed since this analysis."}
+                    </p>
+                  </div>
+                  {analysisId && (
+                    <RerunRepositoryAnalysisButton
+                      analysisId={analysisId}
+                      compact
+                    />
+                  )}
+                </div>
+              )}
+
+              <ExplanationRenderer
+                knownFilePaths={knownFilePaths}
+                knownFolderPaths={knownFolderPaths}
+                onFileSelect={onFileSelect}
+                onFolderSelect={onFolderSelect}
+                text={existing.explanation}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5 text-xs text-muted-foreground">
+                <span>
+                  {existing.cached ? "Cached" : "Generated"} · {existing.model}
+                </span>
+                <button
+                  className="font-medium text-primary hover:underline disabled:opacity-50"
+                  disabled={!analysisId || isLoading}
+                  onClick={handleExplain}
+                  type="button"
+                >
+                  {isLoading ? "Checking..." : "Re-check"}
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function FileStructure({
+  analysisId,
+  file,
+  fileRole,
+  aiRole,
   edges,
   dependencies,
   dependents,
   hoveredPaths,
+  onAiRoleAssigned,
   onFileSelect,
   onHover,
 }: {
+  analysisId?: string;
   file: ParsedFile;
+  fileRole: string;
+  aiRole: AllowedAiRole | null;
   edges: RepositoryParseResult["edges"];
   dependencies: string[];
   dependents: string[];
   hoveredPaths: ReadonlySet<string>;
+  onAiRoleAssigned?: (filePath: string, role: AllowedAiRole) => void;
   onFileSelect: (path: string) => void;
   onHover: (selection: CanvasSelection) => void;
 }) {
+  const [classifying, setClassifying] = useState(false);
+  const [classifyError, setClassifyError] = useState<string | null>(null);
   const [activeWalk, setActiveWalk] = useState<
     "blast-radius" | "dependency-chain" | null
   >(null);
@@ -862,7 +1113,46 @@ function FileStructure({
           label="Lines"
           value={file.lineCount === null ? "Unknown" : file.lineCount}
         />
+        <Metric
+          label="Role"
+          value={aiRole ? `${aiRole} (AI)` : fileRole}
+        />
       </dl>
+
+      {fileRole === "Source files" && !aiRole && analysisId && (
+        <div className="space-y-1">
+          <button
+            className="inline-flex items-center gap-1.5 rounded-sm border border-border px-2.5 py-1 text-sm text-foreground transition-colors hover:bg-accent disabled:opacity-50"
+            disabled={classifying}
+            onClick={async () => {
+              setClassifyError(null);
+              setClassifying(true);
+              try {
+                const res = await classifyFileRoleAction({
+                  analysisId,
+                  filePath: file.path,
+                });
+                if (res.ok) {
+                  onAiRoleAssigned?.(file.path, res.role);
+                } else {
+                  setClassifyError(res.error);
+                }
+              } finally {
+                setClassifying(false);
+              }
+            }}
+            type="button"
+          >
+            <Sparkles aria-hidden="true" className="size-3.5" />
+            {classifying ? "Classifying role..." : "Classify role"}
+          </button>
+          {classifyError && (
+            <p className="text-xs text-destructive" role="alert">
+              {classifyError}
+            </p>
+          )}
+        </div>
+      )}
 
       <section>
         <div className="flex flex-wrap gap-1.5">

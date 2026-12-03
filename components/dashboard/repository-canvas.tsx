@@ -40,6 +40,7 @@ import {
   getFrameworkLabel,
   getFrameworkRoleCategories,
 } from "@/lib/parser/role-taxonomy";
+import type { AllowedAiRole, ExplanationResult } from "@/lib/ai/explain";
 
 interface RepositoryCanvasProps {
   analysisId?: string;
@@ -134,6 +135,12 @@ export function RepositoryCanvas({
   const [selectedCategory, setSelectedCategory] =
     useState<CategoryFilter | null>(null);
   const [detailsWidth, setDetailsWidth] = useState(DEFAULT_DETAILS_WIDTH);
+  const [explanationsByTarget, setExplanationsByTarget] = useState<
+    ReadonlyMap<string, ExplanationResult>
+  >(() => new Map());
+  const [aiRolesByPath, setAiRolesByPath] = useState<
+    ReadonlyMap<string, AllowedAiRole>
+  >(() => new Map());
   const viewportRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(1);
   const zoomAnchorRef = useRef<ZoomAnchor | null>(null);
@@ -994,12 +1001,39 @@ export function RepositoryCanvas({
       </section>
 
       <RepositoryDetailPane
+        aiRolesByPath={aiRolesByPath}
+        analysisId={analysisId}
         detailsWidth={detailsWidth}
+        explanationsByTarget={explanationsByTarget}
         folders={model.nodes}
         hoveredSelection={detailHoveredSelection ?? mapHoveredSelection}
         mapHoveredSelection={mapHoveredSelection}
+        onAiRoleAssigned={(filePath, role) => {
+          setAiRolesByPath((current) => {
+            const next = new Map(current);
+            next.set(filePath, role);
+            return next;
+          });
+        }}
         onDetailsWidthChange={(width) => setDetailsWidth(width)}
+        onExplanationLoaded={(key, explanation) => {
+          setExplanationsByTarget((current) => {
+            const next = new Map(current);
+            next.set(key, explanation);
+            return next;
+          });
+          if (explanation.assignedRole && explanation.targetType === "file") {
+            setAiRolesByPath((current) => {
+              const next = new Map(current);
+              next.set(explanation.targetPath, explanation.assignedRole!);
+              return next;
+            });
+          }
+        }}
         onFileSelect={selectFile}
+        onFolderSelect={(folderPath) => {
+          openFolder(folderPath);
+        }}
         onSelectionSelect={selectCanvasItem}
         onMapHoverActionInteraction={handleMapHoverActionInteraction}
         onHover={(nextSelection) => setDetailHoveredSelection(nextSelection)}
