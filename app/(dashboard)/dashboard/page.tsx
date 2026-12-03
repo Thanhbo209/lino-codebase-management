@@ -72,7 +72,7 @@ async function AnalysesContent() {
 
   if (!activeWorkspace) {
     return (
-      <div className="space-y-8">
+      <div className="mx-auto w-full max-w-7xl space-y-8 p-4 sm:p-6 lg:p-8">
         <PageHeading />
         <EmptyAnalysesState hasWorkspace={false} />
       </div>
@@ -95,7 +95,7 @@ async function AnalysesContent() {
   const analyses = (data ?? []) as Analysis[];
 
   return (
-    <div className="space-y-8">
+    <div className="mx-auto w-full max-w-7xl space-y-8 p-4 sm:p-6 lg:p-8">
       <PageHeading />
       {analyses.length === 0 ? (
         <EmptyAnalysesState hasWorkspace />
@@ -126,7 +126,7 @@ async function AnalysesContent() {
 
 function AnalysesErrorState({ message }: { message: string }) {
   return (
-    <div className="space-y-8">
+    <div className="mx-auto w-full max-w-7xl space-y-8 p-4 sm:p-6 lg:p-8">
       <PageHeading />
       <section
         aria-labelledby="analyses-error-title"
@@ -243,7 +243,11 @@ function EmptyAnalysesState({ hasWorkspace }: { hasWorkspace: boolean }) {
 
 function AnalysesLoadingState() {
   return (
-    <div aria-label="Loading analyses" className="space-y-8" role="status">
+    <div
+      aria-label="Loading analyses"
+      className="mx-auto w-full max-w-7xl space-y-8 p-4 sm:p-6 lg:p-8"
+      role="status"
+    >
       <div className="space-y-3">
         <div className="h-4 w-36 animate-pulse rounded bg-muted" />
         <div className="h-9 w-48 animate-pulse rounded bg-muted" />

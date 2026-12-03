@@ -3,8 +3,8 @@
     "target": "ES2022",
     "module": "CommonJS",
     "moduleResolution": "Node",
-    "rootDir": "./src",
-    "outDir": "../.parser-build",
+    "rootDir": ".",
+    "outDir": "../../.parser-build",
     "strict": true,
     "noEmit": false,
     "noEmitOnError": true,
@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["**/*.ts"]
 }

@@ -7,8 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "parse:repo": "pnpm exec tsc --project parser/tsconfig.json && node .parser-build/cli.js",
-    "test:parser": "pnpm exec tsc --project parser/tsconfig.json && node --test .parser-build/tests/parser.test.js"
+    "parse:repo": "pnpm exec tsc --project lib/parser/tsconfig.json && node .parser-build/cli.js",
+    "test:parser": "pnpm exec tsc --project lib/parser/tsconfig.json && node --test .parser-build/tests/parser.test.js",
+    "test:canvas": "pnpm exec tsc --project lib/canvas/tsconfig.json && node --test lib/canvas/repository-canvas-model.test.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

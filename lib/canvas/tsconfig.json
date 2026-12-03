@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "rootDir": "../..",
+    "outDir": "../../.canvas-build",
+    "noEmit": false,
+    "incremental": false
+  },
+  "include": [
+    "repository-canvas-model.ts",
+    "repository-canvas-geometry.ts",
+    "repository-detail-model.ts",
+    "repository-graph-analysis.ts",
+    "../parser/types.ts"
+  ]
+}
