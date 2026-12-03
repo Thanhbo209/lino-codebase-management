@@ -5,7 +5,7 @@ import { RepositoryCanvas } from "@/components/dashboard/repository-canvas";
 import { RepositoryAnalysisProgress } from "@/components/dashboard/repository-analysis-progress";
 import { RerunRepositoryAnalysisButton } from "@/components/dashboard/rerun-repository-analysis-button";
 import { createClient } from "@/lib/supabase/server";
-import { isAnalysisStale } from "@/lib/analysis/status";
+import { isAnalysisStale, isCoveragePartial } from "@/lib/analysis/status";
 import { parseRepositoryParseResult } from "@/lib/parser/result-io";
 import type { RepositoryParseResult } from "@/lib/parser/types";
 
@@ -85,6 +85,10 @@ export default async function RepositoryAnalysisPage({
     }
 
     const totalImports = result.summary.importsSeen;
+    const coverageIsPartial = isCoveragePartial(
+      totalImports,
+      result.coverage.unresolved,
+    );
     const coveragePercentage =
       totalImports === 0
         ? 100
@@ -98,6 +102,7 @@ export default async function RepositoryAnalysisPage({
         backHref="/dashboard"
         commitSha={analysis.commit_sha}
         coveragePercentage={coveragePercentage}
+        coverageIsPartial={coverageIsPartial}
         repositoryName={repositoryName}
         result={result}
       />
@@ -155,23 +160,16 @@ export default async function RepositoryAnalysisPage({
   );
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4">
-      {stale && (
-        <section
-          className="mx-4 mt-4 space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200 sm:mx-8"
-          role="status"
-        >
-          <p>
-            This run has not reported progress for several minutes and may be stale.
-          </p>
-          <RerunRepositoryAnalysisButton analysisId={analysis.id} />
-        </section>
-      )}
+    <div className="mx-auto w-full max-w-3xl">
       <RepositoryAnalysisProgress
         analysisId={analysis.id}
         initialMessage={analysis.stage_message}
         initialStage={analysis.stage as ProgressStage}
         initialStatus={analysis.status}
+        initialLastActivityAt={
+          analysis.heartbeat_at ?? analysis.started_at ?? analysis.created_at
+        }
+        initialIsStale={stale}
       />
     </div>
   );

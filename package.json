@@ -10,7 +10,7 @@
     "parse:repo": "pnpm exec tsc --project lib/parser/tsconfig.json && node .parser-build/cli.js",
     "test:parser": "pnpm exec tsc --project lib/parser/tsconfig.json && node --test .parser-build/tests/parser.test.js",
     "test:canvas": "pnpm exec tsc --project lib/canvas/tsconfig.json && node --test lib/canvas/repository-canvas-model.test.mjs",
-    "test:analysis": "pnpm exec tsc --project lib/analysis/tsconfig.json && node --test .analysis-build/tests/github-repository.test.js"
+    "test:analysis": "pnpm exec tsc --project lib/analysis/tsconfig.json && node --test .analysis-build/tests/github-repository.test.js .analysis-build/tests/status.test.js"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

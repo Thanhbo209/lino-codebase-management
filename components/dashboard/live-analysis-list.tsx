@@ -214,7 +214,10 @@ function AnalysisListItem({
   currentTime: number;
   update: ProgressUpdate | undefined;
 }) {
-  const status = analysis.status.toLowerCase();
+  const storedStatus = analysis.status.toLowerCase();
+  const status = update
+    ? statusFromStage(update.stage, storedStatus)
+    : storedStatus;
   const label = status
     ? `${status.charAt(0).toUpperCase()}${status.slice(1)}`
     : "Unknown";
@@ -303,4 +306,14 @@ function AnalysisListItem({
       </Link>
     </li>
   );
+}
+
+function statusFromStage(stage: AnalysisStage, currentStatus: string): string {
+  if (stage === "completed" || stage === "failed") {
+    return stage;
+  }
+  if (stage === "queued") {
+    return currentStatus === "running" ? "running" : "queued";
+  }
+  return "running";
 }

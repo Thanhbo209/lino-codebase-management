@@ -33,12 +33,17 @@ import {
 } from "@/components/dashboard/repository-detail-pane";
 import { RerunRepositoryAnalysisButton } from "@/components/dashboard/rerun-repository-analysis-button";
 import { countFileTypes } from "@/lib/canvas/repository-detail-model";
+import {
+  getFrameworkLabel,
+  getFrameworkRoleCategories,
+} from "@/lib/parser/role-taxonomy";
 
 interface RepositoryCanvasProps {
   analysisId?: string;
   backHref?: string;
   commitSha?: string | null;
   coveragePercentage?: number;
+  coverageIsPartial?: boolean;
   result: RepositoryParseResult;
   repositoryName: string;
 }
@@ -72,6 +77,10 @@ interface ZoomAnchor {
   viewportY: number;
 }
 
+type CategoryFilter =
+  | { kind: "role"; name: string }
+  | { kind: "extension"; name: string };
+
 const MIN_CANVAS_ZOOM = 0.5;
 const MAX_CANVAS_ZOOM = 2.5;
 
@@ -99,6 +108,7 @@ export function RepositoryCanvas({
   backHref,
   commitSha,
   coveragePercentage,
+  coverageIsPartial,
   result,
   repositoryName,
 }: RepositoryCanvasProps) {
@@ -118,7 +128,8 @@ export function RepositoryCanvas({
   const [detailHoveredSelection, setDetailHoveredSelection] =
     useState<Selection>(null);
   const [fileTypesExpanded, setFileTypesExpanded] = useState(false);
-  const [selectedFileType, setSelectedFileType] = useState<string | null>(null);
+  const [selectedCategory, setSelectedCategory] =
+    useState<CategoryFilter | null>(null);
   const [detailsWidth, setDetailsWidth] = useState(DEFAULT_DETAILS_WIDTH);
   const viewportRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(1);
@@ -150,16 +161,39 @@ export function RepositoryCanvas({
     () => countFileTypes(result.files),
     [result.files],
   );
-  const categoryFilePaths = useMemo(
+  const roleCategories = useMemo(
+    () => getFrameworkRoleCategories(result.adapter),
+    [result.adapter],
+  );
+  const roleFilePaths = useMemo(
     () =>
-      selectedFileType === null
-        ? null
-        : new Set(
-            result.files
-              .filter((file) => file.extension === selectedFileType)
-              .map((file) => file.path),
+      new Map(
+        roleCategories.map((role) => [
+          role,
+          new Set(
+            (result.fileRoles ?? [])
+              .filter((assignment) => assignment.role === role)
+              .map((assignment) => assignment.filePath),
           ),
-    [result.files, selectedFileType],
+        ]),
+      ),
+    [result.fileRoles, roleCategories],
+  );
+  const categoryFilePaths = useMemo(
+    () => {
+      if (!selectedCategory) {
+        return null;
+      }
+      if (selectedCategory.kind === "role") {
+        return roleFilePaths.get(selectedCategory.name) ?? new Set<string>();
+      }
+      return new Set(
+        result.files
+          .filter((file) => file.extension === selectedCategory.name)
+          .map((file) => file.path),
+      );
+    },
+    [result.files, roleFilePaths, selectedCategory],
   );
 
   const hoverSelection = detailHoveredSelection ?? mapHoveredSelection;
@@ -517,89 +551,136 @@ export function RepositoryCanvas({
       }
     >
       <aside
-        aria-label="File types"
-        className="border-r border-border bg-card/40 p-4 max-md:border-r-0 max-md:border-b"
+        aria-label={`${getFrameworkLabel(result.adapter)} repository categories`}
+        className="overflow-y-auto border-r border-border bg-card/40 p-4 max-md:border-r-0 max-md:border-b"
       >
-        <div className="mb-4 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
+        <section aria-labelledby="repository-role-categories">
+          <div className="mb-2 flex items-center gap-2">
             <Layers3
               aria-hidden="true"
               className="size-4 shrink-0 text-muted-foreground"
             />
-            <h2 className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              File types
+            <h2
+              className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+              id="repository-role-categories"
+            >
+              {getFrameworkLabel(result.adapter)} roles
             </h2>
           </div>
-          <button
-            aria-controls="repository-file-type-counts"
-            aria-expanded={fileTypesExpanded}
-            aria-label={
-              fileTypesExpanded
-                ? "Collapse file type counts"
-                : "Expand file type counts"
-            }
-            className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => setFileTypesExpanded((expanded) => !expanded)}
-            type="button"
-          >
-            <span>{fileTypeCounts.length} extensions</span>
-            <ChevronDown
-              aria-hidden="true"
-              className={`size-3 transition-transform ${
-                fileTypesExpanded ? "rotate-180" : ""
-              }`}
-            />
-          </button>
-        </div>
-        <ul
-          aria-label="File counts by extension"
-          className="space-y-1"
-          hidden={!fileTypesExpanded}
-          id="repository-file-type-counts"
+          <ul aria-label="Role counts" className="space-y-1">
+            {roleCategories.map((role) => {
+              const isSelected =
+                selectedCategory?.kind === "role" &&
+                selectedCategory.name === role;
+              return (
+                <li className="text-xs" key={role}>
+                  <button
+                    aria-pressed={isSelected}
+                    className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left ${
+                      isSelected
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+                    }`}
+                    onClick={() =>
+                      setSelectedCategory((current) =>
+                        current?.kind === "role" && current.name === role
+                          ? null
+                          : { kind: "role", name: role },
+                      )
+                    }
+                    type="button"
+                  >
+                    <span className="truncate">{role}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {roleFilePaths.get(role)?.size ?? 0}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section
+          aria-labelledby="repository-file-types"
+          className="mt-4 border-t border-border pt-3"
         >
-          {fileTypeCounts.map((fileType) => (
-            <li
-              className="text-xs"
-              key={fileType.type}
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground"
+              id="repository-file-types"
             >
-              <button
-                aria-pressed={selectedFileType === fileType.type}
-                className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left ${
-                  selectedFileType === fileType.type
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+              File types
+            </h2>
+            <button
+              aria-controls="repository-file-type-counts"
+              aria-expanded={fileTypesExpanded}
+              aria-label={
+                fileTypesExpanded
+                  ? "Collapse file type counts"
+                  : "Expand file type counts"
+              }
+              className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setFileTypesExpanded((expanded) => !expanded)}
+              type="button"
+            >
+              <span>{fileTypeCounts.length} types</span>
+              <ChevronDown
+                aria-hidden="true"
+                className={`size-3 transition-transform ${
+                  fileTypesExpanded ? "rotate-180" : ""
                 }`}
-                onClick={() =>
-                  setSelectedFileType((current) =>
-                    current === fileType.type ? null : fileType.type,
-                  )
-                }
-                type="button"
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="size-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: getFileTypeDotColor(fileType.type),
-                    }}
-                  />
-                  <span className="truncate font-mono">{fileType.type}</span>
-                </span>
-                <span className="shrink-0 tabular-nums">
-                  {fileType.count}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {fileTypesExpanded && (
-          <div className="mt-4 border-t border-border pt-3">
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Counts come from the parser output.
-            </p>
+              />
+            </button>
           </div>
-        )}
+          <ul
+            aria-label="File counts by extension"
+            className="mt-2 space-y-1"
+            hidden={!fileTypesExpanded}
+            id="repository-file-type-counts"
+          >
+            {fileTypeCounts.map((fileType) => {
+              const isSelected =
+                selectedCategory?.kind === "extension" &&
+                selectedCategory.name === fileType.type;
+              return (
+                <li className="text-xs" key={fileType.type}>
+                  <button
+                    aria-pressed={isSelected}
+                    className={`flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left ${
+                      isSelected
+                        ? "bg-accent text-foreground"
+                        : "text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+                    }`}
+                    onClick={() =>
+                      setSelectedCategory((current) =>
+                        current?.kind === "extension" &&
+                        current.name === fileType.type
+                          ? null
+                          : { kind: "extension", name: fileType.type },
+                      )
+                    }
+                    type="button"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="size-2 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: getFileTypeDotColor(fileType.type),
+                        }}
+                      />
+                      <span className="truncate font-mono">{fileType.type}</span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {fileType.count}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       </aside>
 
       <section
@@ -634,7 +715,8 @@ export function RepositoryCanvas({
                 </>
               )}
             </p>
-            {coveragePercentage !== undefined && coveragePercentage < 95 && (
+            {(coverageIsPartial ??
+              (coveragePercentage !== undefined && coveragePercentage < 95)) && (
               <p
                 className="truncate text-xs font-medium text-amber-700 dark:text-amber-300"
                 role="status"

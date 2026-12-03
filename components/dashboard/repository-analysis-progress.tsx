@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { beginRepositoryAnalysis } from "@/lib/analysis/actions";
+import { ANALYSIS_STALE_AFTER_MS } from "@/lib/analysis/status";
 import { createClient } from "@/lib/supabase/client";
+import { RerunRepositoryAnalysisButton } from "./rerun-repository-analysis-button";
 
 type AnalysisStage =
   | "queued"
@@ -31,24 +33,100 @@ export function RepositoryAnalysisProgress({
   initialStage,
   initialMessage,
   initialStatus,
+  initialLastActivityAt,
+  initialIsStale,
 }: {
   analysisId: string;
   initialStage: AnalysisStage;
   initialMessage: string;
   initialStatus: string;
+  initialLastActivityAt: string;
+  initialIsStale: boolean;
 }) {
   const router = useRouter();
   const [stage, setStage] = useState<AnalysisStage>(initialStage);
   const [message, setMessage] = useState(initialMessage);
+  const [analysisStatus, setAnalysisStatus] = useState(initialStatus);
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [latestActivityAt, setLatestActivityAt] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const updateTime = () => setNow(Date.now());
+    updateTime();
+    const interval = setInterval(updateTime, 30_000);
+    return () => clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     let active = true;
     let channel: ReturnType<ReturnType<typeof createClient>["channel"]> | null =
       null;
-    let startRequested = false;
     const supabase = createClient();
+    const startPromise: Promise<{ error?: string }> =
+      initialStatus === "queued"
+        ? beginRepositoryAnalysis(analysisId).catch((error: unknown) => {
+            console.error("Unable to start the repository analysis.", error);
+            return {
+              error:
+                error instanceof Error
+                  ? error.message
+                  : "The analysis could not be started.",
+            };
+          })
+        : Promise.resolve({});
+
+    void startPromise.then((result) => {
+      if (active && result.error) {
+        setConnectionError(result.error);
+      }
+    });
+
+    async function reconcileStoredProgress(startError?: string) {
+      const { data, error } = await supabase
+        .from("analyses")
+        .select("status, stage, stage_message, heartbeat_at, started_at, created_at")
+        .eq("id", analysisId)
+        .maybeSingle();
+
+      if (!active) {
+        return;
+      }
+      if (error) {
+        console.error("Unable to reconcile repository analysis progress.", error);
+        setConnectionError("Stored progress could not be refreshed.");
+        return;
+      }
+      if (!data) {
+        router.refresh();
+        return;
+      }
+
+      if (VALID_STAGES.has(data.stage as AnalysisStage)) {
+        setStage(data.stage as AnalysisStage);
+      }
+      if (typeof data.stage_message === "string") {
+        setMessage(data.stage_message);
+      }
+      setAnalysisStatus(data.status);
+
+      const activityAt = Date.parse(
+        data.heartbeat_at ?? data.started_at ?? data.created_at,
+      );
+      if (Number.isFinite(activityAt)) {
+        setLatestActivityAt(activityAt);
+      }
+
+      if (data.status === "completed" || data.status === "failed") {
+        setConnectionError(null);
+        router.refresh();
+      } else if (data.status === "queued" && startError) {
+        setConnectionError(startError);
+      } else {
+        setConnectionError(null);
+      }
+    }
 
     async function connect() {
       try {
@@ -77,6 +155,14 @@ export function RepositoryAnalysisProgress({
             const nextStage = update.stage as AnalysisStage;
             setStage(nextStage);
             setMessage(update.message);
+            setAnalysisStatus(
+              nextStage === "completed" || nextStage === "failed"
+                ? nextStage
+                : nextStage === "queued"
+                  ? "queued"
+                  : "running",
+            );
+            setLatestActivityAt(Date.now());
             if (nextStage === "completed" || nextStage === "failed") {
               router.refresh();
             }
@@ -86,26 +172,9 @@ export function RepositoryAnalysisProgress({
               return;
             }
             if (status === "SUBSCRIBED") {
-              setConnectionError(null);
-              if (initialStatus === "queued" && !startRequested) {
-                startRequested = true;
-                setStage("fetching");
-                setMessage("Fetching public repository metadata.");
-                void beginRepositoryAnalysis(analysisId).then((result) => {
-                  if (active && result.error) {
-                    setConnectionError(result.error);
-                  }
-                }).catch((error: unknown) => {
-                  console.error("Unable to start the repository analysis.", error);
-                  if (active) {
-                    setConnectionError(
-                      error instanceof Error
-                        ? error.message
-                        : "The analysis could not be started.",
-                    );
-                  }
-                });
-              }
+              void startPromise.then((result) =>
+                reconcileStoredProgress(result.error),
+              );
             } else if (
               status === "CHANNEL_ERROR" ||
               status === "TIMED_OUT" ||
@@ -139,11 +208,32 @@ export function RepositoryAnalysisProgress({
     };
   }, [analysisId, initialStatus, retry, router]);
 
+  const initialActivityAt = Date.parse(initialLastActivityAt);
+  const isActive = analysisStatus === "queued" || analysisStatus === "running";
+  const staleReference = latestActivityAt ?? initialActivityAt;
+  const isStale =
+    isActive &&
+    (now === 0
+      ? initialIsStale
+      : Number.isFinite(staleReference) &&
+        now - staleReference > ANALYSIS_STALE_AFTER_MS);
+
   return (
     <section
       aria-labelledby="analysis-progress-title"
       className="mx-auto w-full max-w-3xl space-y-6 p-4 sm:p-8"
     >
+      {isStale && (
+        <div
+          className="space-y-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+          role="status"
+        >
+          <p>
+            This run has not reported progress for several minutes and may be stale.
+          </p>
+          <RerunRepositoryAnalysisButton analysisId={analysisId} />
+        </div>
+      )}
       <div className="space-y-2">
         <p className="text-sm font-medium text-primary">Repository pipeline</p>
         <h1 className="text-3xl font-semibold tracking-tight" id="analysis-progress-title">

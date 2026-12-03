@@ -6,7 +6,10 @@ const GITHUB_API = "https://api.github.com";
 const MAX_ARCHIVE_BYTES = 25 * 1024 * 1024;
 const MAX_EXTRACTED_BYTES = 100 * 1024 * 1024;
 const MAX_SOURCE_FILES = 20_000;
+const MAX_SELECTED_FILES = 30_000;
 const MAX_SOURCE_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_CONFIG_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_METADATA_REDIRECTS = 3;
 const SOURCE_EXTENSIONS = new Set([
   ".ts",
   ".tsx",
@@ -167,6 +170,7 @@ export async function extractRepositoryArchive(
   let archiveRoot: string | null = null;
   let inspectedCount = 0;
   let selectedCount = 0;
+  let sourceFileCount = 0;
   let selectedBytes = 0;
   const selectedPaths = new Map<string, string>();
 
@@ -216,24 +220,36 @@ export async function extractRepositoryArchive(
       const relativePath = segments.slice(1).join("/");
       const extension = path.posix.extname(relativePath).toLowerCase();
       const isSourceFile = SOURCE_EXTENSIONS.has(extension);
-      const isCompilerConfig =
-        path.posix.basename(relativePath) === "tsconfig.json" ||
-        path.posix.basename(relativePath) === "jsconfig.json";
+      const basename = path.posix.basename(relativePath).toLowerCase();
+      const isConfigFile =
+        extension === ".json" &&
+        basename !== "package-lock.json" &&
+        basename !== "npm-shrinkwrap.json";
 
-      if (!isSourceFile && !isCompilerConfig) {
+      if (!isSourceFile && !isConfigFile) {
         return false;
       }
       if (
         !Number.isSafeInteger(file.originalSize) ||
         file.originalSize < 0 ||
-        file.originalSize > MAX_SOURCE_FILE_BYTES
+        file.originalSize >
+          (isSourceFile ? MAX_SOURCE_FILE_BYTES : MAX_CONFIG_FILE_BYTES)
       ) {
-        throw new Error(`The repository archive contains an oversized source file: ${relativePath}`);
+        throw new Error(
+          `The repository archive contains an oversized ${isSourceFile ? "source" : "JSON configuration"} file: ${relativePath}`,
+        );
       }
 
       selectedCount += 1;
+      if (isSourceFile) {
+        sourceFileCount += 1;
+      }
       selectedBytes += file.originalSize;
-      if (selectedCount > MAX_SOURCE_FILES || selectedBytes > MAX_EXTRACTED_BYTES) {
+      if (
+        sourceFileCount > MAX_SOURCE_FILES ||
+        selectedCount > MAX_SELECTED_FILES ||
+        selectedBytes > MAX_EXTRACTED_BYTES
+      ) {
         throw new Error("The repository archive contains more source data than can be safely analyzed.");
       }
       if (selectedPaths.has(archivePath)) {
@@ -245,7 +261,7 @@ export async function extractRepositoryArchive(
     },
   });
 
-  if (selectedCount === 0) {
+  if (sourceFileCount === 0) {
     throw new Error("No supported TypeScript or JavaScript source files were found in the repository.");
   }
 
@@ -270,15 +286,60 @@ export async function extractRepositoryArchive(
     await writeFile(targetPath, contents, { flag: "wx" });
   }
 
-  return selectedCount;
+  return sourceFileCount;
 }
 
 async function fetchGitHubJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
-    headers: githubHeaders(),
-    redirect: "error",
-    signal: AbortSignal.timeout(15_000),
-  });
+  let currentUrl = new URL(url);
+  if (currentUrl.origin !== GITHUB_API) {
+    throw new Error("GitHub metadata redirects must stay on the trusted GitHub API host.");
+  }
+
+  let redirectCount = 0;
+  let response: Response;
+  while (true) {
+    response = await fetch(currentUrl, {
+      headers: githubHeaders(),
+      redirect: "manual",
+      signal: AbortSignal.timeout(15_000),
+    });
+
+    if (![301, 302, 303, 307, 308].includes(response.status)) {
+      break;
+    }
+
+    if (redirectCount >= MAX_METADATA_REDIRECTS) {
+      await response.body?.cancel();
+      throw new Error("GitHub returned too many metadata redirects.");
+    }
+
+    const location = response.headers.get("location");
+    if (!location) {
+      await response.body?.cancel();
+      throw new Error("GitHub returned a metadata redirect without a location.");
+    }
+
+    let redirectUrl: URL;
+    try {
+      redirectUrl = new URL(location, currentUrl);
+    } catch {
+      await response.body?.cancel();
+      throw new Error("GitHub returned an invalid metadata redirect URL.");
+    }
+    if (
+      redirectUrl.protocol !== "https:" ||
+      redirectUrl.origin !== GITHUB_API ||
+      redirectUrl.username ||
+      redirectUrl.password
+    ) {
+      await response.body?.cancel();
+      throw new Error("GitHub returned a metadata URL outside its trusted API host.");
+    }
+
+    await response.body?.cancel();
+    currentUrl = redirectUrl;
+    redirectCount += 1;
+  }
 
   if (response.status === 404) {
     throw new Error("GitHub repository or revision was not found.");

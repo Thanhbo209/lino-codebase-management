@@ -1,5 +1,12 @@
 export const ANALYSIS_STALE_AFTER_MS = 5 * 60 * 1000;
 
+export function isCoveragePartial(
+  totalImports: number,
+  unresolvedImports: number,
+): boolean {
+  return totalImports > 0 && unresolvedImports * 20 >= totalImports;
+}
+
 export function isAnalysisStale(
   status: string,
   heartbeatAt: string | null,

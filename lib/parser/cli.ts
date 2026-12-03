@@ -89,6 +89,9 @@ function printSummary(result: RepositoryParseResult): void {
   console.log(`Repository: ${result.rootPath}`);
   console.log(`Adapter: ${result.adapter}`);
   console.log(
+    `Framework roles: ${result.fileRoles.length}; exact routes: ${result.routes.length}`,
+  );
+  console.log(
     `Files: found ${summary.filesFound}, parsed ${summary.filesParsed}, skipped ${summary.filesSkipped}`,
   );
   console.log(`Distinct folders: ${summary.distinctFolders}`);
@@ -134,7 +137,7 @@ function printDirectoryExclusions(result: RepositoryParseResult): void {
   }
 
   if (result.configurationIssues.length > 0) {
-    console.log("TypeScript configuration issues:");
+    console.log("Configuration issues:");
     for (const issue of result.configurationIssues) {
       console.log(`  ${issue}`);
     }

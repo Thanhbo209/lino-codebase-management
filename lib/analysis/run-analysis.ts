@@ -12,7 +12,7 @@ import {
 } from "./github-repository";
 import { parseRepository } from "../parser/repository-parser";
 import { parseRepositoryParseResult } from "../parser/result-io";
-import type { DependencyEdge, ParsedFile } from "../parser/types";
+import type { RepositoryParseResult } from "../parser/types";
 
 type AnalysisStage =
   | "fetching"
@@ -94,12 +94,18 @@ export async function runAnalysisPipeline(
       `Selecting the latest commit on ${defaultBranch}.`,
     );
     const commitSha = await fetchBranchCommit(repository, defaultBranch);
-    const { error: commitError } = await supabase
+    const { data: commitAnalysis, error: commitError } = await supabase
       .from("analyses")
       .update({ commit_sha: commitSha })
-      .eq("id", analysisId);
+      .eq("id", analysisId)
+      .eq("status", "running")
+      .select("id")
+      .maybeSingle();
     if (commitError) {
       throw new Error(`Unable to record the selected commit: ${commitError.message}`);
+    }
+    if (!commitAnalysis) {
+      throw new Error("The analysis stopped before its selected commit could be recorded.");
     }
 
     currentStage = "fetching";
@@ -136,7 +142,7 @@ export async function runAnalysisPipeline(
       currentStage,
       "Saving files, dependency edges, and parser results.",
     );
-    await storeGraphRows(supabase, workspaceId, analysisId, result.files, result.edges);
+    await storeGraphRows(supabase, workspaceId, analysisId, result);
 
     const summary = `Found ${result.summary.filesFound} source files and ${result.summary.edgeCount} internal dependencies.`;
     const { data: completedAnalysis, error: completionError } = await supabase
@@ -170,6 +176,7 @@ export async function runAnalysisPipeline(
     ).slice(0, 2_000);
     console.error(`Repository analysis failed during ${currentStage}.`, error);
 
+    let failedAnalysisRecorded = false;
     try {
       const { data: failedAnalysis, error: failureError } = await supabase
         .from("analyses")
@@ -191,9 +198,36 @@ export async function runAnalysisPipeline(
         console.error("Unable to record the failed analysis state.", failureError);
       } else if (!failedAnalysis) {
         console.error("Unable to record the failed analysis state because the analysis row is no longer running.");
+      } else {
+        failedAnalysisRecorded = true;
       }
     } catch (failureWriteError) {
       console.error("Unable to record the failed analysis state.", failureWriteError);
+    }
+
+    if (workspaceId) {
+      let cleanupAllowed = failedAnalysisRecorded;
+      if (!cleanupAllowed) {
+        const { data: currentAnalysis, error: statusError } = await supabase
+          .from("analyses")
+          .select("status")
+          .eq("id", analysisId)
+          .maybeSingle();
+
+        if (statusError) {
+          console.error("Unable to determine whether failed analysis rows can be removed.", statusError);
+        } else {
+          cleanupAllowed = currentAnalysis?.status !== "completed";
+        }
+      }
+
+      if (cleanupAllowed) {
+        try {
+          await removePartialGraphRows(supabase, workspaceId, analysisId);
+        } catch (cleanupError) {
+          console.error("Unable to remove partial repository graph rows after analysis failure.", cleanupError);
+        }
+      }
     }
   } finally {
     if (heartbeat) {
@@ -239,13 +273,16 @@ async function storeGraphRows(
   supabase: SupabaseClient,
   workspaceId: string,
   analysisId: string,
-  files: ParsedFile[],
-  edges: DependencyEdge[],
+  result: RepositoryParseResult,
 ): Promise<void> {
   const fileIds = new Map<string, string>();
 
-  for (let offset = 0; offset < files.length; offset += INSERT_BATCH_SIZE) {
-    const batch = files.slice(offset, offset + INSERT_BATCH_SIZE);
+  for (
+    let offset = 0;
+    offset < result.files.length;
+    offset += INSERT_BATCH_SIZE
+  ) {
+    const batch = result.files.slice(offset, offset + INSERT_BATCH_SIZE);
     const { data, error } = await supabase
       .from("files")
       .insert(
@@ -271,8 +308,63 @@ async function storeGraphRows(
     }
   }
 
-  for (let offset = 0; offset < edges.length; offset += INSERT_BATCH_SIZE) {
-    const batch = edges.slice(offset, offset + INSERT_BATCH_SIZE);
+  for (
+    let offset = 0;
+    offset < result.fileRoles.length;
+    offset += INSERT_BATCH_SIZE
+  ) {
+    const batch = result.fileRoles.slice(offset, offset + INSERT_BATCH_SIZE);
+    const { error } = await supabase.from("file_roles").insert(
+      batch.map((role) => {
+        const fileId = fileIds.get(role.filePath);
+        if (!fileId) {
+          throw new Error("A file role refers to a file that was not stored.");
+        }
+        return {
+          workspace_id: workspaceId,
+          analysis_id: analysisId,
+          file_id: fileId,
+          role: role.role,
+          confidence: 1,
+        };
+      }),
+    );
+
+    if (error) {
+      throw new Error(`Unable to store repository file roles: ${error.message}`);
+    }
+  }
+
+  for (
+    let offset = 0;
+    offset < result.routes.length;
+    offset += INSERT_BATCH_SIZE
+  ) {
+    const batch = result.routes.slice(offset, offset + INSERT_BATCH_SIZE);
+    const { error } = await supabase.from("routes").insert(
+      batch.map((route) => {
+        const fileId = fileIds.get(route.filePath);
+        if (!fileId) {
+          throw new Error("A route refers to a file that was not stored.");
+        }
+        return {
+          workspace_id: workspaceId,
+          analysis_id: analysisId,
+          file_id: fileId,
+          method: route.method,
+          path: route.path,
+          handler_name: route.handlerName,
+        };
+      }),
+    );
+
+    if (error) {
+      throw new Error(`Unable to store repository routes: ${error.message}`);
+    }
+  }
+
+  for (let offset = 0; offset < result.edges.length; offset += INSERT_BATCH_SIZE) {
+    const batch = result.edges.slice(offset, offset + INSERT_BATCH_SIZE);
     const { error } = await supabase.from("edges").insert(
       batch.map((edge) => {
         const sourceFileId = fileIds.get(edge.sourceFile);
@@ -294,6 +386,28 @@ async function storeGraphRows(
     if (error) {
       throw new Error(`Unable to store repository dependency edges: ${error.message}`);
     }
+  }
+}
+
+async function removePartialGraphRows(
+  supabase: SupabaseClient,
+  workspaceId: string,
+  analysisId: string,
+): Promise<void> {
+  const tables = ["routes", "edges", "file_roles", "files"] as const;
+  const failures: string[] = [];
+  for (const table of tables) {
+    const { error } = await supabase
+      .from(table)
+      .delete()
+      .eq("workspace_id", workspaceId)
+      .eq("analysis_id", analysisId);
+    if (error) {
+      failures.push(`${table}: ${error.message}`);
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(`Graph row cleanup failed (${failures.join("; ")}).`);
   }
 }
 

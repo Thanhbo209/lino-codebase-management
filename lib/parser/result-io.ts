@@ -3,7 +3,9 @@ import path from "node:path";
 import {
   PARSER_FORMAT_VERSION,
   type DependencyEdge,
+  type DetectedRoute,
   type DirectoryExclusion,
+  type FileRole,
   type FileSkip,
   type ImportCoverage,
   type ImportKind,
@@ -26,6 +28,17 @@ const IMPORT_OUTCOMES = new Set<ImportOutcome>([
   "external",
   "excluded",
   "unresolved",
+]);
+const ROUTE_METHODS = new Set([
+  "PAGE",
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+  "HEAD",
+  "ALL",
 ]);
 
 export async function readRepositoryParseResult(
@@ -57,21 +70,31 @@ export function parseRepositoryParseResult(
   value: unknown,
 ): RepositoryParseResult {
   const object = requireRecord(value, "result");
+  const formatVersion = object.formatVersion;
 
-  if (object.formatVersion !== PARSER_FORMAT_VERSION) {
+  if (formatVersion !== 1 && formatVersion !== PARSER_FORMAT_VERSION) {
     throw new Error(
-      `Unsupported parser result format version: ${String(object.formatVersion)}`,
+      `Unsupported parser result format version: ${String(formatVersion)}`,
     );
   }
 
+  const files = requireArray(object.files, "result.files", parseFile);
   const result: RepositoryParseResult = {
-    formatVersion: PARSER_FORMAT_VERSION,
+    formatVersion,
     rootPath: requireString(object.rootPath, "result.rootPath"),
     adapter: requireString(object.adapter, "result.adapter"),
     summary: parseSummary(object.summary),
     coverage: parseCoverage(object.coverage),
-    files: requireArray(object.files, "result.files", parseFile),
+    files,
     edges: requireArray(object.edges, "result.edges", parseEdge),
+    fileRoles:
+      formatVersion === 1 && object.fileRoles === undefined
+        ? files.map((file) => ({ filePath: file.path, role: "Source files" }))
+        : requireArray(object.fileRoles, "result.fileRoles", parseFileRole),
+    routes:
+      formatVersion === 1 && object.routes === undefined
+        ? []
+        : requireArray(object.routes, "result.routes", parseDetectedRoute),
     imports: requireArray(object.imports, "result.imports", parseImport),
     skips: requireArray(object.skips, "result.skips", parseSkip),
     excludedDirectories: requireArray(
@@ -93,6 +116,42 @@ export function parseRepositoryParseResult(
 
   validateRelationships(result);
   return result;
+}
+
+function parseFileRole(value: unknown, label: string): FileRole {
+  const role = requireRecord(value, label);
+  const name = requireString(role.role, `${label}.role`);
+  if (!name.trim()) {
+    throw new Error(`${label}.role must not be empty.`);
+  }
+  return {
+    filePath: requireString(role.filePath, `${label}.filePath`),
+    role: name,
+  };
+}
+
+function parseDetectedRoute(value: unknown, label: string): DetectedRoute {
+  const route = requireRecord(value, label);
+  const method = requireString(route.method, `${label}.method`);
+  const routePath = requireString(route.path, `${label}.path`);
+  const handlerName = route.handlerName;
+
+  if (!ROUTE_METHODS.has(method)) {
+    throw new Error(`${label}.method is not a supported route method.`);
+  }
+  if (!routePath.startsWith("/") || /[\r\n]/.test(routePath)) {
+    throw new Error(`${label}.path must be an absolute route path.`);
+  }
+  if (handlerName !== null && typeof handlerName !== "string") {
+    throw new Error(`${label}.handlerName must be a string or null.`);
+  }
+
+  return {
+    filePath: requireString(route.filePath, `${label}.filePath`),
+    method,
+    path: routePath,
+    handlerName,
+  };
 }
 
 function parseSummary(value: unknown): RepositoryParseSummary {
@@ -314,6 +373,22 @@ function validateRelationships(result: RepositoryParseResult): void {
   }
   if (result.summary.importsSeen !== result.imports.length) {
     throw new Error("importsSeen does not match the import list.");
+  }
+  const uniqueRoles = new Set<string>();
+  for (const role of result.fileRoles) {
+    if (!fileByPath.has(role.filePath)) {
+      throw new Error("Every file role must refer to an existing file.");
+    }
+    const key = JSON.stringify([role.filePath, role.role]);
+    if (uniqueRoles.has(key)) {
+      throw new Error("The file role list contains duplicate assignments.");
+    }
+    uniqueRoles.add(key);
+  }
+  for (const route of result.routes) {
+    if (!fileByPath.has(route.filePath)) {
+      throw new Error("Every route must refer to an existing file.");
+    }
   }
   if (
     result.coverage.resolvedInternal +

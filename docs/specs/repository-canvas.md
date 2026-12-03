@@ -11,6 +11,9 @@ commit SHA, downloads a bounded archive without a GitHub token, parses it with
 the standalone parser, and reports progress through a private, workspace-
 authorized Realtime channel. Failed and stale runs remain visible in the
 dashboard, and reruns are started explicitly from an analysis.
+Queued work starts independently of the live channel; subscriptions and
+reconnections reconcile against stored progress, and the open progress page
+reevaluates staleness as time passes.
 
 Folder folding begins at a threshold of two files. Each threshold pass starts
 from the parser's original folder/file assignments, processes directory depths
@@ -29,11 +32,19 @@ edge.
 
 The right-hand detail pane is always part of the three-column layout. Its
 Structure tab starts with repository counts and ranked file lists, then shows
-file relationships or folder file-type counts when selected. File paths in the
-pane select the corresponding file on the map. The Explanation tab is an
-intentional empty state; changing selection does not reset the active tab.
-Framework and route values are reported as undetected when absent from the
-parser output rather than inferred from file paths.
+an extracted route table, file relationships, or folder file-type counts when
+selected. Route paths and methods are emitted only when recoverable from a
+framework convention or parsed decorator. Route source paths select the
+corresponding file on the map. The Explanation tab is an intentional empty
+state; changing selection does not reset the active tab.
+
+The parser checks Next.js, NestJS, then React in a fixed order and applies only
+the first matching adapter. Framework role names and their display order live
+in a lightweight taxonomy module separate from the parser adapters. The
+dashboard rail dims files outside the selected role; file-type counts remain
+available in a collapsed section. Files not matched by a convention retain the
+generic `Source files` role. Routes and file roles are stored with the analysis
+and in the workspace-scoped `routes` and `file_roles` tables.
 
 On desktop, the detail pane can be widened with its expand control or by
 dragging the divider; the divider also supports keyboard resizing. The left
