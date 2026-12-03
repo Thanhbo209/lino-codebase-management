@@ -19,5 +19,5 @@ not size. Generated/dependency and hidden directories are reported as excluded.
 Every import is represented as internal, external, excluded, or unresolved;
 unresolved imports include a reason and a diagnostic explanation.
 
-`formatVersion` in `parser/src/types.ts` versions the output contract. Consumers
+`formatVersion` in `types.ts` versions the output contract. Consumers
 should validate serialized data with `readRepositoryParseResult` before use.

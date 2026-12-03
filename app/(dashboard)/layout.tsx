@@ -112,9 +112,9 @@ async function AuthenticatedDashboard({
             </div>
             <ThemeToggle />
           </header>
-          <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-4 sm:p-6 lg:p-8">
+          <div className="flex min-h-0 w-full flex-1 flex-col p-0">
             {children}
-          </main>
+          </div>
         </SidebarInset>
       </SidebarProvider>
     </WorkspaceProvider>

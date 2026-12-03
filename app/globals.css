@@ -274,3 +274,119 @@
     display: none;
   }
 }
+
+.repository-canvas__viewport {
+  background-color: #000;
+  color: #e4e4e7;
+  color-scheme: dark;
+  cursor: grab;
+  overscroll-behavior: contain;
+  scrollbar-color: #3f3f46 #000;
+  scrollbar-width: thin;
+}
+
+.repository-canvas__viewport[data-panning="true"] {
+  cursor: grabbing;
+}
+
+.repository-canvas__edges {
+  color: #71717a;
+}
+
+.repository-canvas__edge-terminals {
+  color: #d4d4d8;
+}
+
+.repository-canvas__file-list {
+  overscroll-behavior: contain;
+  scrollbar-color: #52525b #0a0a0a;
+  scrollbar-width: thin;
+}
+
+.repository-canvas__file-list:focus-visible {
+  outline: 1px solid #52525b;
+  outline-offset: -1px;
+}
+
+.repository-canvas__node {
+  background-color: #0a0a0a;
+  border-color: #303036;
+  color: #f4f4f5;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.65);
+}
+
+.repository-canvas__node:hover {
+  border-color: #52525b;
+}
+
+.repository-canvas__node[data-hovered="true"] {
+  border-color: #71717a;
+  box-shadow: 0 0 0 1px rgb(161 161 170 / 0.2);
+}
+
+.repository-canvas__node[data-selected="true"] {
+  border-color: #a1a1aa;
+  box-shadow:
+    0 0 0 2px rgb(161 161 170 / 0.24),
+    0 4px 18px rgb(0 0 0 / 0.65);
+}
+
+.repository-canvas__node-header {
+  background-color: #101012;
+  border-color: #303036;
+  color: #f4f4f5;
+  cursor: grab;
+}
+
+.repository-canvas__node-header:active {
+  cursor: grabbing;
+}
+
+.repository-canvas__node-header:hover {
+  background-color: #18181b;
+}
+
+.repository-canvas__node-icon {
+  color: #d4d4d8;
+}
+
+.repository-canvas__node-meta,
+.repository-canvas__node-close,
+.repository-canvas__file-icon,
+.repository-canvas__file-fanin {
+  color: #a1a1aa;
+}
+
+.repository-canvas__node-close {
+  border-color: #3f3f46;
+}
+
+.repository-canvas__file-row {
+  border-color: #27272a;
+  color: #d4d4d8;
+  cursor: pointer;
+}
+
+.repository-canvas__file-row:hover {
+  background-color: #18181b;
+  color: #fafafa;
+}
+
+.repository-canvas__file-row[aria-pressed="true"] {
+  background-color: #27272a;
+  color: #fff;
+}
+
+.repository-canvas__detail-resizer {
+  cursor: col-resize;
+}
+
+.repository-canvas__detail-resizer:hover span,
+.repository-canvas__detail-resizer:focus-visible span {
+  background-color: #71717a;
+}
+
+.repository-canvas__detail-resizer:focus-visible {
+  outline: 1px solid #71717a;
+  outline-offset: -2px;
+}

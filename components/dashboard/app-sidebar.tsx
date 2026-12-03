@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import {
   Building2,
   LayoutDashboard,
+  Network,
   ChevronsUpDown,
   LogOut,
   Plus,
@@ -51,6 +52,7 @@ interface AppSidebarProps {
 
 const navItems = [
   { title: "Overview", href: "/dashboard", icon: LayoutDashboard },
+  { title: "Repository map", href: "/dashboard/preview", icon: Network },
 ];
 
 export function AppSidebar({ user }: AppSidebarProps) {
