@@ -21,6 +21,9 @@ visible rows. Edges reconnect to visible file rows as the list scrolls. Folded
 or expanded edge endpoints are derived from the parser's edge list. Selecting
 or hovering a folder or file highlights it, its connections, and the directly
 connected visible endpoints.
+Connections from the same source node share a muted cool-toned color, keeping
+outgoing relationships grouped without assigning a unique bright color to each
+edge.
 
 The right-hand detail pane is always part of the three-column layout. Its
 Structure tab starts with repository counts and ranked file lists, then shows
